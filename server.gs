@@ -2086,6 +2086,22 @@ function completePackOrder(a, so, d) {
     if (!sp) throw new Error('Thành phẩm ' + o.maSP + ' không còn trong danh mục.');
     const now = new Date(), base = Utilities.formatDate(now, tz_(), 'yyMMddHHmmss');
     const cfg = settings_(), mv0 = moves_(), L = lots_(items, mv0, cfg), B = balances_(items, mv0), G = outGuard_(a), out = [];
+    /* 30/11/2026 (anh Ghel): gói rời đóng xong chỉ NHẬP TẠM (≈ 4000 gói, chưa đếm) — ghép cặp đôi xong mới biết số thật = số cặp đã ghép + số gói còn lại.
+       Lệnh ghép gửi d.chot [{ma, lo, dung (gói đã ghép), con (gói còn lại đếm được)}]: ghi 1 dòng Kiểm kê đưa lô gói rời về số thật TRƯỚC khi xuất,
+       và sửa "SL thực tế" của lệnh đóng gói rời (lô = số lệnh). Dòng kiểm kê gắn với lệnh ghép nên mở lại lệnh ghép là huỷ theo. */
+    const chotLog = [];
+    (d.chot || []).forEach((c, k) => {
+      const it = find(c && c.ma), lo = String((c && c.lo) || '').trim();
+      if (!it || !/^TP\./.test(it.ma) || !it.theoLo || !lo) return;
+      const con = num_(c.con), dung = num_(c.dung), x = (L[it.ma] || {})[lo], hs = it.heSo || 1;
+      if (!x || con < 0 || !(dung > 0)) return;
+      const tam = Math.round(x.ton / hs * 1000) / 1000, thuc = Math.round((dung + con) * 1000) / 1000, del = Math.round((thuc - tam) * 1000) / 1000;
+      if (Math.abs(del) < 0.0005) return;
+      const kgD = Math.round(del * hs * 10000) / 10000;
+      out.push([base + 'C' + k, now, d.ngay, 'Kiểm kê', it.ma, Math.round(thuc * hs * 10000) / 10000, 'kg', kgD, so, 'Chốt số gói rời sau khi ghép cặp đôi: nhập tạm ' + tam + ' → thực tế ' + thuc + ' ' + it.donVi, me.ten, '', so, lo, x.nsx || '', x.hsd || '']);
+      x.ton = Math.round((x.ton + kgD) * 10000) / 10000; if (B[it.ma] && typeof B[it.ma].ton === 'number') B[it.ma].ton = Math.round((B[it.ma].ton + kgD) * 10000) / 10000;
+      chotLog.push({ ma: it.ma, lo: lo, del: del, tam: tam, thuc: thuc, dv: it.donVi });
+    });
     (d.lines || []).forEach((l, k) => {
       const sl = num_(l.sl), it = find(l.ma);
       if (!it) throw new Error('Không có mã vật tư ' + l.ma);
@@ -2104,6 +2120,11 @@ function completePackOrder(a, so, d) {
     try { bbZero_(d.ngay, so, me.ten); } catch (e) { console.warn('bbZero_ ' + e); }
     const lx = sheet_(SH.LX); lx.getRange(row, 5, 1, 3).setValues([['Hoàn thành', d.ngay, dv]]); lx.getRange(row, 9).setValue(me.ten);
     if (d.nguoiSX !== undefined) { lxHead_(); lx.getRange(row, 12).setValue(String(d.nguoiSX || '').slice(0, 200)); }
+    if (chotLog.length) { const all = orders_();
+      chotLog.forEach(c => { try { const g = all.find(x => x.so === c.lo && x.maSP === c.ma && x.trangThai === 'Hoàn thành');
+        if (g) { const moi = Math.round((num_(g.slThucTe) + c.del) * 1000) / 1000; if (moi > 0) lx.getRange(orderRow_(g.so), 7).setValue(moi);
+          log_(me, 'Chốt số gói rời', g.so, c.ma + ': ' + g.slThucTe + ' → ' + moi + ' ' + c.dv + ' (ghép xong ở lệnh ' + so + ')'); }
+        else log_(me, 'Chốt số gói rời', so, c.ma + ' lô ' + c.lo + ': ' + c.tam + ' → ' + c.thuc + ' ' + c.dv); } catch (e) { console.warn('chot ' + e); } }); }
     log_(me, 'Hoàn thành lệnh đóng gói', so, sp.ma + ' · ' + dv + ' ' + sp.donVi + ' · lô ' + spLot[0] + ' · xuất ' + (out.length - 1) + ' dòng');
     return { xuat: out.length - 1 };
   } finally { lock.releaseLock(); }
@@ -2141,7 +2162,7 @@ function packDone(a, o) {
   const so = String(o.so || '').trim(); if (!so) throw new Error('Nhập số lệnh đóng gói.');
   const ex = orders_().find(x => x.so === so && x.trangThai === 'Đang SX');
   if (!(ex && ldgMap_()[so])) createPackOrder(a, o);
-  const r = completePackOrder(a, so, { ngay: o.ngayHT || o.ngay, dv: o.dv, lo: o.loTP, nsx: o.ngayHT || o.ngay, nguoiSX: o.nguoiSX || '', lines: o.xuat || [] });
+  const r = completePackOrder(a, so, { ngay: o.ngayHT || o.ngay, dv: o.dv, lo: o.loTP, nsx: o.ngayHT || o.ngay, nguoiSX: o.nguoiSX || '', lines: o.xuat || [], chot: o.chot || [] });
   return { so: so, xuat: r.xuat };
 }
 
@@ -2153,7 +2174,7 @@ function savePack(a, o) {
   if (o.hoanThanh && o.x && o.x.hhVuot && !String(o.x.hhLyDo || '').trim()) throw new Error('Hao hụt BTP vượt ngưỡng: ghi lý do hao hụt trước khi hoàn thành lệnh.');
   if (ex && ldgMap_()[so]) updatePack_(a, so, o); else createPackOrder(a, o);
   if (!o.hoanThanh) return { so: so };
-  const r = completePackOrder(a, so, { ngay: o.ngayHT || o.ngay, dv: o.dv, lo: o.loTP, nsx: o.ngayHT || o.ngay, nguoiSX: o.nguoiSX || '', lines: o.xuat || [] });
+  const r = completePackOrder(a, so, { ngay: o.ngayHT || o.ngay, dv: o.dv, lo: o.loTP, nsx: o.ngayHT || o.ngay, nguoiSX: o.nguoiSX || '', lines: o.xuat || [], chot: o.chot || [] });
   return { so: so, xuat: r.xuat };
 }
 /** Ghi / sửa lý do hao hụt BTP vượt ngưỡng của lệnh đóng gói (kể cả lệnh đã hoàn thành trước khi có ngưỡng). */
