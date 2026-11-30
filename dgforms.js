@@ -45,7 +45,7 @@ function dgfGap(D,f){const d=f.d||{},G=[],emp=v=>v===undefined||v===null||String
     if(emp(d.maMay)&&!(d.tb||[]).some(t=>t&&t.ten))G.push("thiết bị đóng gói");
     if(!pos(d.tlThuoc))G.push("TL thuốc chuẩn");if(!pos(d.tMin)||!pos(d.tMax))G.push("dung sai");
     const xo=isXo(D&&D.q);
-    if(!pos(d.klBB))G.push("KL bao bì "+(xo?"xô":g?"gói":"chai"));if(!xo&&!pos(d.dvThung))G.push(g?"số gói/thùng":"số chai/thùng");
+    if(!pos(d.klBB))G.push("KL bao bì "+(xo?"xô":g?"gói":"chai"));if(!xo&&!pos(d.dvThung)&&!(D.q&&D.q.qc&&!D.q.thung&&!D.q.hop))/* gói rời không vô thùng: không đòi số gói/thùng */G.push(g?"số gói/thùng":"số chai/thùng");
     /* phiếu để trống KL thùng / hộp nhưng QC đã có số cân (của mã này hoặc mã khác dùng cùng thùng / hộp): BM.05 tự lấy số đó → không báo thiếu */const kx=k=>{try{const x=cbbLastX(D.q||{},k);return !!(x&&x.v>0)}catch(e){return false}};
     if(!xo&&pos(d.dvHop)&&!pos(d.klHop)&&!kx("klHop"))G.push("KL hộp"); /* đóng xô: không thùng carton, không seal */if(!xo&&!pos(d.klThung)&&!kx("klThung"))G.push("KL thùng carton");
     if(!xo&&(g?emp(d.nhietEp):emp(d.seal)))G.push(g?"nhiệt ép":"công suất seal");return G}
