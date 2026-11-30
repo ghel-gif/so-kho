@@ -2005,7 +2005,8 @@ function setPackQC(a, so, qcMoi) {
     sh.getRange(r, 2).setValue(q.qc);
     const tp = 'TP.' + dgCode_(q.qc), items = items_();
     /* 30/11/2026: mã thành phẩm mới tạo lúc đổi quy cách lấy hệ số kg / đơn vị theo quy cách (trước ghi cứng 1 → sai kg tồn); dạng lỏng chưa biết tỷ trọng thì tạm lấy 1 kg/L, lưu lệnh sẽ dùng mã này */
-    const dvl_ = str_(q.dvl).toLowerCase(), hs_ = Math.round(num_(q.luong) * (dvl_ === 'kg' || dvl_ === 'l' ? 1 : 0.001) * 1e6) / 1e6 || 1;
+    const dvl_ = str_(q.dvl).toLowerCase(), ttP_ = (() => { try { return num_(JSON.parse(str_(sh.getRange(r, 3).getValue()) || '{}').tt); } catch (e) { return 0; } })(), /* dạng lỏng: lấy tỷ trọng đã ghi trên lệnh */
+      hs_ = Math.round(num_(q.luong) * (dvl_ === 'kg' || dvl_ === 'l' ? 1 : 0.001) * ((dvl_ === 'ml' || dvl_ === 'l') && ttP_ > 0 ? ttP_ : 1) * 1e6) / 1e6 || 1;
     if (!items.some(i => i.ma === tp)) sheet_(SH.VT).appendRow([tp, (q.sp + ' · ' + q.nhan + ' · ' + (q.quyCach || q.loai || 'chai')).slice(0, 150), 'Thành phẩm', q.loai || 'chai', hs_, 0, 0, 'Có', 24, '', '', 'Kho thành phẩm']);
     sheet_(SH.LX).getRange(orderRow_(so), 3).setValue(tp);
     log_(me, 'Đổi quy cách lệnh đóng gói', so, (cu || '—') + ' → ' + q.qc + ' · mã thành phẩm ' + o.maSP + ' → ' + tp);
