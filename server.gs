@@ -2072,6 +2072,34 @@ const q = qcRows_().find(x => x.qc === o.qc);
   } finally { lock.releaseLock(); }
 }
 
+/* ===== 30/11/2026 (anh Ghel): NHẬP TẠM THÀNH PHẨM của lệnh đang đóng gói =====
+   Gói rời đóng xong chưa đếm chính xác (≈ 4000 gói): nhập tạm vào kho để lệnh ghép cặp đôi lấy được, lệnh vẫn "Đang đóng gói".
+   Ghép xong lệnh ghép tự sửa số nhập tạm về số thật; lúc Hoàn thành lệnh gói rời thì dòng nhập tạm bị thay bằng dòng nhập chính thức. */
+const TAM_GC_ = 'Nhập tạm thành phẩm (chưa chốt) từ lệnh đóng gói';
+function tamHuy_(so, note) { const ph = sheet_(SH.PH), n = ph.getLastRow() - 1; let k = 0; if (n < 1) return 0;
+  ph.getRange(2, 1, n, 13).getValues().forEach((r, i) => { if (str_(r[12]) === so && !str_(r[11]) && str_(r[9]) === TAM_GC_) { ph.getRange(i + 2, 12).setValue(note); k++; } }); return k; }
+function tamSet_(so, sl) { const sh = ldgSheet_(), v = sh.getRange(1, 1, sh.getLastRow(), 3).getValues();
+  for (let i = v.length - 1; i >= 1; i--) if (str_(v[i][0]) === so) { let p = {}; try { p = JSON.parse(str_(v[i][2]) || '{}'); } catch (e) {} if (sl > 0) p.tam = sl; else delete p.tam; sh.getRange(i + 1, 3).setValue(JSON.stringify(p)); return; } }
+function packNhapTam(a, so, sl) {
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  so = String(so || '').trim(); sl = Math.round(num_(sl) * 1000) / 1000;
+  if (sl < 0) throw new Error('Số nhập tạm không được âm.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const o = orders_().find(x => x.so === so); if (!o || !ldgMap_()[so]) throw new Error('Không tìm thấy lệnh đóng gói ' + so + '.');
+    if (o.trangThai !== 'Đang SX') throw new Error('Lệnh ' + so + ' không còn đang đóng gói (' + o.trangThai + ').');
+    const items = items_(), sp = items.find(i => i.ma === o.maSP); if (!sp) throw new Error('Thành phẩm ' + o.maSP + ' không còn trong danh mục.');
+    const now = new Date(), ngay = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd'), cu = num_((ldgMap_()[so] || {}).tam);
+    checkLock_(ngay);
+    tamHuy_(so, 'Thay số nhập tạm, bởi ' + me.ten + ' lúc ' + Utilities.formatDate(now, tz_(), 'dd/MM/yyyy HH:mm'));
+    if (sl > 0) { const L = lots_(items, moves_(), settings_()), lot = lotInfo_(sp, 'Nhập', { lo: so, nsx: ngay }, L, ngay);
+      sheet_(SH.PH).appendRow([Utilities.formatDate(now, tz_(), 'yyMMddHHmmss') + 'T', now, ngay, 'Nhập', sp.ma, sl, sp.donVi, Math.round(sl * sp.heSo * 10000) / 10000, so, TAM_GC_, me.ten, '', so].concat(lot)); }
+    tamSet_(so, sl);
+    log_(me, 'Nhập tạm thành phẩm', so, sp.ma + ': ' + (cu || 0) + ' → ' + sl + ' ' + sp.donVi);
+    return { so: so, tam: sl };
+  } finally { lock.releaseLock(); }
+}
+
 function completePackOrder(a, so, d) {
   const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
   if (!isYmd_(d.ngay)) throw new Error('Ngày hoàn thành không hợp lệ.');
@@ -2089,7 +2117,7 @@ function completePackOrder(a, so, d) {
     /* 30/11/2026 (anh Ghel): gói rời đóng xong chỉ NHẬP TẠM (≈ 4000 gói, chưa đếm) — ghép cặp đôi xong mới biết số thật = số cặp đã ghép + số gói còn lại.
        Lệnh ghép gửi d.chot [{ma, lo, dung (gói đã ghép), con (gói còn lại đếm được)}]: ghi 1 dòng Kiểm kê đưa lô gói rời về số thật TRƯỚC khi xuất,
        và sửa "SL thực tế" của lệnh đóng gói rời (lô = số lệnh). Dòng kiểm kê gắn với lệnh ghép nên mở lại lệnh ghép là huỷ theo. */
-    const chotLog = [];
+    const chotLog = [], tamDoi = [], LD0 = (d.chot || []).length ? ldgMap_() : {}, OD0 = (d.chot || []).length ? orders_() : [];
     (d.chot || []).forEach((c, k) => {
       const it = find(c && c.ma), lo = String((c && c.lo) || '').trim();
       if (!it || !/^TP\./.test(it.ma) || !it.theoLo || !lo) return;
@@ -2098,6 +2126,11 @@ function completePackOrder(a, so, d) {
       const tam = Math.round(x.ton / hs * 1000) / 1000, thuc = Math.round((dung + con) * 1000) / 1000, del = Math.round((thuc - tam) * 1000) / 1000;
       if (Math.abs(del) < 0.0005) return;
       const kgD = Math.round(del * hs * 10000) / 10000;
+      const gR = OD0.find(o2 => o2.so === lo && o2.maSP === it.ma && o2.trangThai === 'Đang SX'), tamCu = gR ? num_((LD0[lo] || {}).tam) : 0;
+      if (gR && tamCu > 0) { /* lệnh gói rời còn đang đóng gói, đang nhập tạm: thay dòng nhập tạm bằng số thật (ghi sau khi mọi kiểm tra đã qua) */
+        const tamMoi = Math.round((tamCu + del) * 1000) / 1000;
+        if (tamMoi > 0) { tamDoi.push({ so: lo, sl: tamMoi, row: [base + 'T' + k, now, d.ngay, 'Nhập', it.ma, tamMoi, it.donVi, Math.round(tamMoi * hs * 10000) / 10000, lo, TAM_GC_, me.ten, '', lo, lo, x.nsx || '', x.hsd || ''], log: it.ma + ': nhập tạm ' + tamCu + ' → ' + tamMoi + ' ' + it.donVi + ' (ghép xong ở lệnh ' + so + ')' });
+          x.ton = Math.round((x.ton + kgD) * 10000) / 10000; if (B[it.ma] && typeof B[it.ma].ton === 'number') B[it.ma].ton = Math.round((B[it.ma].ton + kgD) * 10000) / 10000; return; } }
       out.push([base + 'C' + k, now, d.ngay, 'Kiểm kê', it.ma, Math.round(thuc * hs * 10000) / 10000, 'kg', kgD, so, 'Chốt số gói rời sau khi ghép cặp đôi: nhập tạm ' + tam + ' → thực tế ' + thuc + ' ' + it.donVi, me.ten, '', so, lo, x.nsx || '', x.hsd || '']);
       x.ton = Math.round((x.ton + kgD) * 10000) / 10000; if (B[it.ma] && typeof B[it.ma].ton === 'number') B[it.ma].ton = Math.round((B[it.ma].ton + kgD) * 10000) / 10000;
       chotLog.push({ ma: it.ma, lo: lo, del: del, tam: tam, thuc: thuc, dv: it.donVi });
@@ -2116,6 +2149,8 @@ function completePackOrder(a, so, d) {
     outConfirm_(G, me, 'Hoàn thành lệnh đóng gói ' + so);
     const spLot = lotInfo_(sp, 'Nhập', { lo: String(d.lo || '').trim() || so, nsx: d.nsx }, L, d.ngay);
     out.push([base + 'N', now, d.ngay, 'Nhập', sp.ma, dv, sp.donVi, Math.round(dv * sp.heSo * 10000) / 10000, so, 'Nhập thành phẩm từ lệnh đóng gói', me.ten, '', so].concat(spLot));
+    tamDoi.forEach(t => { tamHuy_(t.so, 'Thay bằng số thật sau khi ghép cặp đôi (lệnh ' + so + ')'); out.push(t.row); tamSet_(t.so, t.sl); log_(me, 'Chốt số gói rời', t.so, t.log); });
+    if (tamHuy_(so, 'Thay bằng dòng nhập chính thức khi hoàn thành lệnh')) tamSet_(so, 0); /* lệnh này từng nhập tạm: bỏ dòng tạm, dòng nhập chính thức ở trên thay thế */
     const ph = sheet_(SH.PH); ph.getRange(ph.getLastRow() + 1, 1, out.length, out[0].length).setValues(out);
     try { bbZero_(d.ngay, so, me.ten); } catch (e) { console.warn('bbZero_ ' + e); }
     const lx = sheet_(SH.LX); lx.getRange(row, 5, 1, 3).setValues([['Hoàn thành', d.ngay, dv]]); lx.getRange(row, 9).setValue(me.ten);
@@ -2214,6 +2249,7 @@ function updatePack_(a, so, o) {
       lines: (o.lines || []).filter(l => l.ma).map(l => ({ ma: String(l.ma), ten: String(l.ten || '').slice(0, 120), sl: num_(l.sl), per: l.per || '' })), x: o.x || null };
     const sh = ldgSheet_(), v = sh.getRange(1, 1, sh.getLastRow(), 1).getValues(); let r = -1;
     for (let i = v.length - 1; i >= 1; i--) if (str_(v[i][0]) === so) { r = i + 1; break; }
+    if (r > 0) { try { const cu = JSON.parse(str_(sh.getRange(r, 3).getValue()) || '{}'); if (num_(cu.tam) > 0) plan.tam = num_(cu.tam); } catch (e) {} } /* giữ số nhập tạm thành phẩm */
     if (r > 0) sh.getRange(r, 3).setValue(JSON.stringify(plan)); else sh.appendRow([so, o.qc, JSON.stringify(plan), me.ten, new Date()]);
     log_(me, 'Sửa lệnh đóng gói', so, dv + ' · ' + ((o.x && o.x.st) || ''));
   } finally { lock.releaseLock(); }
