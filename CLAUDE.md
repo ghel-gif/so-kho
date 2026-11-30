@@ -7,3 +7,6 @@
 - **Phiếu in cho xưởng sản xuất** (định mức phối liệu, hướng dẫn phối liệu…): **không tách hàng nghìn bằng dấu chấm** (viết 1001,56, không viết 1.001,56 — xưởng đọc nhầm thành số lẻ); dấu phẩy thập phân; khối lượng kg 1 số lẻ như mẫu Excel BM.02 (1100,0; số lẻ hơn thì giữ 2 số: 0,05), %w/w 2 số lẻ, lít 1 số lẻ.
 - Phiếu định lượng đóng gói BM.04 / BM.05 / BM.06: giới hạn khối lượng 1 số lẻ (29,0).
 - **Khối lượng thùng tính bằng kg: luôn 2 số lẻ** (0,66 · 10,85) trên biểu mẫu và màn hình; gam thì 1 số lẻ.
+
+## Lệnh đóng gói cặp đôi (anh Ghel, 30/11/2026)
+- Cùng một số lệnh có đuôi **A, B = lệnh đóng gói rời** từng sản phẩm (mã quy cách gói rời `<mã>-1G`, không thùng / hộp / tem; đóng xong chỉ **nhập tạm** thành phẩm), đuôi **C = lệnh ghép cặp đôi** (mã `CD…`, ô "Gồm mã nhãn" ghi `TP:<mã gói rời> + TP:<mã gói rời>`; trừ thành phẩm gói rời của A và B, ghép xong mới chốt số gói thật).
