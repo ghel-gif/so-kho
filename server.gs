@@ -1003,7 +1003,8 @@ function updateOrderInfo(a, so, o) {
       if (moi && moi !== so) {
         if (od.trangThai !== 'Đang SX' && me.vaiTro !== ROLES.QL) throw new Error('Lệnh đã hoàn thành: chỉ Quản lý đổi được số lệnh.');
         /* lệnh đã hoàn thành, lô BTP nhập kho mang số lệnh cũ → đổi số lô theo (phiếu kho, QC lô, hồ sơ lô, tỷ trọng lô) */
-        if (od.trangThai !== 'Đang SX' && sp && sp.theoLo) { const r = loDoi_(me, od.maSP, so, moi, true); if (r) doi.push('Lô ' + so + ' → ' + moi + ' (' + r.n + ' phiếu)'); }
+        const tamDG_ = od.trangThai === 'Đang SX' && num_((ldgMap_()[so] || {}).tam) > 0; /* lệnh đóng gói đang nhập tạm thành phẩm: lô tạm mang số lệnh cũ cũng đổi theo */
+        if ((od.trangThai !== 'Đang SX' || tamDG_) && sp && sp.theoLo) { const r = loDoi_(me, od.maSP, so, moi, true); if (r) doi.push('Lô ' + so + ' → ' + moi + ' (' + r.n + ' phiếu)'); }
         const all = orders_(), trung = all.find(x => x.so.toLowerCase() === moi.toLowerCase() && x.so !== so);
         if (trung && trung.trangThai !== 'Đã huỷ') throw new Error('Số lệnh ' + moi + ' đã tồn tại.');
         if (trung) { let ten = trung.so + ' (huỷ)', k = 2; while (all.some(x => x.so === ten)) ten = trung.so + ' (huỷ ' + k++ + ')'; lx.getRange(orderRow_(trung.so), 1).setValue(ten); }
@@ -1038,8 +1039,9 @@ function renameRefs_(so, moi) {
   T.forEach(([name, cols]) => { const sh = sheet_(name); if (!sh || sh.getLastRow() < 2) return;
     cols.forEach(c => { const rg = sh.getRange(2, c, sh.getLastRow() - 1, 1), v = rg.getValues(); let ch = false;
       v.forEach(r => { if (String(r[0]) === so) { r[0] = moi; ch = true; n++; } }); if (ch) rg.setValues(v); }); });
-  const ph = sheet_(SH.PH); if (ph && ph.getLastRow() > 1) { const rg = ph.getRange(2, 9, ph.getLastRow() - 1, 1), v = rg.getValues(); let ch = false;
-    v.forEach(r => { if (String(r[0]) === so) { r[0] = moi; ch = true; n++; } }); if (ch) rg.setValues(v); }
+  const ph = sheet_(SH.PH); if (ph && ph.getLastRow() > 1) [9, 13].forEach(c => { /* cột 9 = chứng từ, cột 13 = lệnh gắn với phiếu (để mở lại / huỷ lệnh vẫn tìm ra phiếu) */
+    const rg = ph.getRange(2, c, ph.getLastRow() - 1, 1), v = rg.getValues(); let ch = false;
+    v.forEach(r => { if (String(r[0]) === so) { r[0] = moi; ch = true; n++; } }); if (ch) rg.setValues(v); });
   return n;
 }
 function orderRow_(so) {
