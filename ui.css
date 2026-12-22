@@ -1653,3 +1653,6 @@ input:not(:focus){text-overflow:ellipsis}
 .pick.lnkh{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}.pick.lnkh .btn{font-weight:500}
 /* Gửi mẫu: danh sách kết quả tìm lô */
 .gm-lotr{display:flex;flex-direction:column;gap:5px;margin:6px 0 14px;max-height:250px;overflow:auto}.gm-lotr .gm-lotb{flex:0 0 auto;min-height:34px}.gm-lotb{text-align:left;padding:6px 10px;border:1px solid var(--line,#d6dde1);border-radius:8px;background:transparent;color:inherit;cursor:pointer;font:inherit}.gm-lotb:hover{border-color:#0f6f64;background:rgba(15,111,100,.08)}.gm-lotb small{opacity:.7;margin-left:6px}
+
+/* tài khoản bị chặn xem tồn kho */
+body.no-ton [data-tab="ton"],body.no-ton [data-tab="nhap"],body.no-ton [data-tab="xnb"],body.no-ton [data-tab="kk"],body.no-ton [data-tab="ls"],body.no-ton [data-tab="bc"]{display:none!important}

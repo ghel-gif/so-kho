@@ -66,6 +66,11 @@
         data.forEach(v => { if (need.includes(v.sheet)) DB.sheets[v.sheet] = { ver: +v.ver, rows: by[v.sheet] || [] }; });
         saveCache();
       }
+      /* 22/12/2026 (anh Ghel): tài khoản gắn khong_xem_ton KHÔNG được xem tồn kho — máy chủ (RLS, sql/19) không trả các trang phiếu kho;
+         ở máy này xoá luôn bản đã lưu tạm từ trước để không còn số tồn cũ. */
+      if (ME && ME.khong_xem_ton && ME.vai_tro !== "Quản lý") { let doi = false;
+        ["Phieu", "TonKho", "PhieuXNB"].forEach(n => { if (DB.sheets[n] && DB.sheets[n].rows.length) { DB.sheets[n] = { ver: DB.sheets[n].ver, rows: [] }; doi = true; } else if (!DB.sheets[n]) DB.sheets[n] = { ver: 0, rows: [] }; });
+        if (doi) saveCache(); }
     })();
     try { await syncP; } finally { syncP = null; }
   }
@@ -154,7 +159,7 @@
     const role = ME.vai_tro || ROLES.XEM;
     if (allowed && allowed.indexOf(role) < 0) throw new Error('Tài khoản "' + role + '" không có quyền làm việc này.');
     const nhom = String(ME.pham_vi || "").split(",").map(x => x.trim()).filter(Boolean);
-    return { ten: ME.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!ME.quyen_qc, ct: role === ROLES.QL || !!ME.xem_cong_thuc };
+    return { ten: ME.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!ME.quyen_qc, ct: role === ROLES.QL || !!ME.xem_cong_thuc, khongTon: role !== ROLES.QL && !!ME.khong_xem_ton };
   }
 
   /* ---------- nạp mã máy chủ của Sổ Kho cũ ---------- */
