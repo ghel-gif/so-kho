@@ -61,6 +61,18 @@
     }
   }
 
+  /* 23/12/2026 (anh Ghel): ghi số cân thực tế → hiện luôn tồn cuối của vật tư đó (tồn hiện tại − tổng số ghi của mọi dòng cùng mã) */
+  function tonSau(ma) { const it = itemBy(ma); if (!it || noStock(it) || !S.bal[ma]) return null; const ton = S.bal[ma].ton || 0, L = (S.odLines || []).filter(l => l.ma === ma && l.sl !== "");
+    return { ton, co: L.length > 0, sau: r3(ton - L.reduce((s, l) => s + (+l.sl || 0) * (it.heSo || 1), 0)) }; }
+  function lotSau(l) { const it = itemBy(l.ma), x = it && it.theoLo && l.lo && (S.lots[l.ma] || []).find(y => y.lo === l.lo); if (!x) return null;
+    return r3(x.ton - S.odLines.filter(y => y.ma === l.ma && y.lo === l.lo).reduce((s, y) => s + (+y.sl || 0) * (it.heSo || 1), 0)); }
+  function veTon(o) { const f = $i("htForm"); if (!f || lsKT(o)) return;
+    f.querySelectorAll(".odq").forEach(inp => { const l = S.odLines[+inp.dataset.i], lb = inp.closest(".line") && inp.closest(".line").querySelector(".lbl"); if (!l || !lb) return;
+      let e = lb.querySelector(".tcuoi"); const t = tonSau(l.ma); if (!t || l.sl === "") { if (e) e.remove(); return; }
+      if (!e) { e = document.createElement("div"); e.className = "tcuoi"; lb.appendChild(e); }
+      const am = t.sau < -0.0005, nl = (S.lots[l.ma] || []).filter(x => x.ton > 0).length > 1, ls = nl ? lotSau(l) : null, lam = ls !== null && ls < -0.0005; e.classList.toggle("am", am || lam);
+      e.innerHTML = `Tồn cuối: <b>${kg(t.sau)} kg</b>` + (ls !== null ? ` · riêng lô ${esc(l.lo)}: <b>${kg(ls)} kg</b>` : "") + (am ? " — vượt tồn kho, xem lại số cân" : lam ? " — lô này không đủ, xem lại số cân hoặc chọn thêm lô" : ""); }); }
+
   /* bước 4: đọc lại toàn bộ số trước khi trừ kho */
   function tomTat(o) {
     const box = $i("bTom"); if (!box) return; const sp = itemBy(o.maSP) || {}, val = id => ($i(id) || {}).value || "", sl = +val("htSL") || 0, kt = lsKT(o), dk = +o.slDuKien || 0;
@@ -71,8 +83,8 @@
     if (isLiq(sp)) D.splice(2, 0, ["Tỷ trọng thực tế", +val("htTT") ? ttf(+val("htTT")) + " g/ml" : "chưa đo (ghi sau cũng được)"]);
     const L = S.odLines || [];
     box.innerHTML = `<div class="btom-g">${D.map(([k, x]) => `<div><small>${k}</small><span>${x}</span></div>`).join("")}</div>` + (kt ? `<p class="btom-kt">Lệnh này <b>không trừ vật tư</b>: ${esc(o.lechOK.l)}. Hoàn thành thì chỉ nhập kho BTP.</p>`
-      : `<table class="btom-t"><thead><tr><th>Vật tư sẽ trừ kho</th><th>Đã dùng</th><th>Định mức</th><th>Lệch</th></tr></thead><tbody>${L.map(l => { const it = itemBy(l.ma) || {}, dm = l.dm ? l.dm * dk : 0, co = l.sl !== "", x = +l.sl || 0, p = dm && co ? (x - dm) / dm * 100 : null, xa = p !== null && Math.abs(p) >= 2;
-        return `<tr class="${!co || xa ? "xa" : ""}"><td>${esc(it.ten || l.ma)}<small>${esc(l.ma)}${l.lo ? " · lô " + esc(l.lo) : ""}</small></td><td>${co ? kg(x) + " " + esc(it.donVi || "kg") : thieu("chưa ghi")}</td><td>${dm ? kg(dm) : "—"}</td><td>${p === null ? "—" : (p > 0 ? "+" : "") + nf.format(Math.round(p * 10) / 10) + "%"}</td></tr>`; }).join("")}</tbody></table><p class="note">Định mức là số trên phiếu phối liệu. Dòng tô đậm là lệch từ 2% trở lên hoặc chưa ghi: xem lại số trên phiếu.</p>`);
+      : `<table class="btom-t"><thead><tr><th>Vật tư sẽ trừ kho</th><th>Đã dùng</th><th>Định mức</th><th>Lệch</th><th>Tồn cuối</th></tr></thead><tbody>${L.map(l => { const it = itemBy(l.ma) || {}, dm = l.dm ? l.dm * dk : 0, co = l.sl !== "", x = +l.sl || 0, p = dm && co ? (x - dm) / dm * 100 : null, xa = p !== null && Math.abs(p) >= 2;
+        return `<tr class="${!co || xa ? "xa" : ""}"><td>${esc(it.ten || l.ma)}<small>${esc(l.ma)}${l.lo ? " · lô " + esc(l.lo) : ""}</small></td><td>${co ? kg(x) + " " + esc(it.donVi || "kg") : thieu("chưa ghi")}</td><td>${dm ? kg(dm) : "—"}</td><td>${p === null ? "—" : (p > 0 ? "+" : "") + nf.format(Math.round(p * 10) / 10) + "%"}</td><td>${(z => !z ? "—" : z.sau < -0.0005 ? thieu(kg(z.sau) + " kg") : kg(z.sau) + " kg")(tonSau(l.ma))}</td></tr>`; }).join("")}</tbody></table><p class="note">Định mức là số trên phiếu phối liệu. Dòng tô đậm là lệch từ 2% trở lên hoặc chưa ghi: xem lại số trên phiếu.</p>`);
   }
 
   function hien(cuon) {
@@ -97,6 +109,7 @@
   window.buocLenh = function (o, v) {
     v.classList.remove("buoc");
     if (o.trangThai !== "Đang SX" || !$i("htForm")) { S._buoc = null; return; }
+    $i("htForm").addEventListener("input", () => veTon(o)); $i("htForm").addEventListener("change", () => veTon(o)); veTon(o);
     const doi = document.createElement("button"); doi.type = "button"; doi.className = "lk bdoi"; doi.textContent = bat() ? "Xem tất cả trên một trang" : "Làm theo từng bước (dễ dùng)";
     doi.onclick = () => { gon = bat() ? "0" : "1"; try { localStorage.setItem("lsxBuoc", gon); } catch (e) {} keepHt(); renderOrder(); };
     v.appendChild(doi); if (!bat()) { S._buoc = null; return; }
