@@ -1665,7 +1665,7 @@ body.no-ton [data-tab="ton"],body.no-ton [data-tab="nhap"],body.no-ton [data-tab
 .blam>b{font-size:18px}
 #odView.buoc .odq{min-height:44px;font-size:16px;font-weight:700}
 #odView.buoc #htForm .line{grid-template-columns:minmax(0,1fr) 150px 32px;padding:8px 0;border-top:1px solid var(--line)}
-#odView.buoc #htForm .line .lbl{font-size:15px}.dmok{margin-top:5px}
+#odView.buoc #htForm .line .lbl{font-size:15px}#odView.buoc #htForm .line.co-dm{grid-template-columns:minmax(0,1fr) auto 150px 32px}#odView.buoc #htForm .line .odlo{grid-column:1/-1}#odView.buoc #htForm>.lines{max-width:900px}.dmok{min-height:40px;white-space:nowrap}
 .bfill{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.bfill .btn{font-weight:700;min-height:44px}
 .bnav{display:flex;gap:10px;align-items:center}.bnav>span{flex:1}.bnav .btn{min-height:50px;font-size:16px;font-weight:700;padding:0 22px}
 #odView.buoc #htSave{min-height:50px;font-size:16px}
@@ -1675,5 +1675,5 @@ body.no-ton [data-tab="ton"],body.no-ton [data-tab="nhap"],body.no-ton [data-tab
 .btom-kt{margin:12px 0 0;padding:10px 12px;border-radius:10px;border:1.5px solid #2e7d32}
 .btiep{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:4px;padding:7px 12px;border-radius:9px;background:var(--accent-soft);font-size:14.5px}.btiep>span{flex:1}.btiep em{font-style:normal;font-weight:700;color:var(--accent);white-space:nowrap}
 .bhd{border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px}.bhd summary{cursor:pointer;font-weight:700;color:var(--accent)}.bhd ol{margin:10px 0 2px;padding-left:22px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
-@media (max-width:700px){#odView.buoc #htForm .line{grid-template-columns:minmax(0,1fr) 116px 28px}.bnav{flex-wrap:wrap}.bnav .btn{flex:1 1 100%;order:1}.bnav #bToi{order:0}.bnav>span{display:none}.btom-t{font-size:13.5px}.btom-t th,.btom-t td{padding:7px 5px}}
+@media (max-width:700px){#odView.buoc #htForm .line,#odView.buoc #htForm .line.co-dm{grid-template-columns:minmax(0,1fr) 116px 28px}.dmok{grid-column:1/-1;grid-row:2;justify-self:start}.bnav{flex-wrap:wrap}.bnav .btn{flex:1 1 100%;order:1}.bnav #bToi{order:0}.bnav>span{display:none}.btom-t{font-size:13.5px}.btom-t th,.btom-t td{padding:7px 5px}}
 .bh2{font-size:15px;margin:10px 0 0}

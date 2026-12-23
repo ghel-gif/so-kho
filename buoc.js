@@ -11,7 +11,7 @@
     "Cân BTP rồi ghi số kg. Sau đó ghi số kg từng vật tư đã dùng, theo số viết tay trên phiếu của xưởng.",
     "Đọc lại các số bên dưới. Đúng hết thì bấm nút xanh ở cuối trang. Sai thì bấm <b>Quay lại</b> để sửa."];
   const $i = id => document.getElementById(id);
-  let gon = "1"; try { gon = localStorage.getItem("lsxBuoc") || "0"; } catch (e) {}
+  let gon = "1"; try { gon = localStorage.getItem("lsxBuoc") || "1"; } catch (e) {}
   const bat = () => gon !== "0";
   const cur = () => (S._buoc && S.od && S._buoc.so === S.od.so) ? S._buoc : null;
   const dang = () => !!(cur() && $i("odView") && $i("odView").classList.contains("buoc"));
@@ -46,10 +46,10 @@
       const l = S.odLines[+inp.dataset.i], row = inp.closest(".line"), it = l && itemBy(l.ma); if (!l || !row || !it) return;
       inp.placeholder = "ghi số " + it.donVi; inp.setAttribute("aria-label", "Số " + it.donVi + " đã dùng của " + it.ten);
       if (l.dm && !row.querySelector(".dmok")) {
-        const dm = r3(l.dm * o.slDuKien), sm = row.querySelector(".lbl small");
+        const dm = r3(l.dm * o.slDuKien);
         const b = document.createElement("button"); b.type = "button"; b.className = "btn small dmok"; b.textContent = "Đúng " + kg(dm) + " " + it.donVi; b.title = "Dùng đúng định mức: điền " + kg(dm);
         b.onclick = () => { inp.value = String(dm); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true })); };
-        if (sm) sm.after(b);
+        inp.before(b); row.classList.add("co-dm");
       }
       const s = row.querySelector(".odlo"); if (s && s.options.length < 2) { s.hidden = true; const t = row.querySelector("[data-split]"); if (t) t.hidden = true; }
     });
@@ -71,8 +71,8 @@
     if (isLiq(sp)) D.splice(2, 0, ["Tỷ trọng thực tế", +val("htTT") ? ttf(+val("htTT")) + " g/ml" : "chưa đo (ghi sau cũng được)"]);
     const L = S.odLines || [];
     box.innerHTML = `<div class="btom-g">${D.map(([k, x]) => `<div><small>${k}</small><span>${x}</span></div>`).join("")}</div>` + (kt ? `<p class="btom-kt">Lệnh này <b>không trừ vật tư</b>: ${esc(o.lechOK.l)}. Hoàn thành thì chỉ nhập kho BTP.</p>`
-      : `<table class="btom-t"><thead><tr><th>Vật tư sẽ trừ kho</th><th>Đã dùng</th><th>Định mức</th><th>Lệch</th></tr></thead><tbody>${L.map(l => { const it = itemBy(l.ma) || {}, dm = l.dm ? l.dm * (sl || dk) : 0, co = l.sl !== "", x = +l.sl || 0, p = dm && co ? (x - dm) / dm * 100 : null, xa = p !== null && Math.abs(p) >= 2;
-        return `<tr class="${!co || xa ? "xa" : ""}"><td>${esc(it.ten || l.ma)}<small>${esc(l.ma)}${l.lo ? " · lô " + esc(l.lo) : ""}</small></td><td>${co ? kg(x) + " " + esc(it.donVi || "kg") : thieu("chưa ghi")}</td><td>${dm ? kg(dm) : "—"}</td><td>${p === null ? "—" : (p > 0 ? "+" : "") + nf.format(Math.round(p * 10) / 10) + "%"}</td></tr>`; }).join("")}</tbody></table><p class="note">Định mức tính theo số kg BTP thực tế. Dòng tô đậm là lệch từ 2% trở lên hoặc chưa ghi: xem lại số trên phiếu.</p>`);
+      : `<table class="btom-t"><thead><tr><th>Vật tư sẽ trừ kho</th><th>Đã dùng</th><th>Định mức</th><th>Lệch</th></tr></thead><tbody>${L.map(l => { const it = itemBy(l.ma) || {}, dm = l.dm ? l.dm * dk : 0, co = l.sl !== "", x = +l.sl || 0, p = dm && co ? (x - dm) / dm * 100 : null, xa = p !== null && Math.abs(p) >= 2;
+        return `<tr class="${!co || xa ? "xa" : ""}"><td>${esc(it.ten || l.ma)}<small>${esc(l.ma)}${l.lo ? " · lô " + esc(l.lo) : ""}</small></td><td>${co ? kg(x) + " " + esc(it.donVi || "kg") : thieu("chưa ghi")}</td><td>${dm ? kg(dm) : "—"}</td><td>${p === null ? "—" : (p > 0 ? "+" : "") + nf.format(Math.round(p * 10) / 10) + "%"}</td></tr>`; }).join("")}</tbody></table><p class="note">Định mức là số trên phiếu phối liệu. Dòng tô đậm là lệch từ 2% trở lên hoặc chưa ghi: xem lại số trên phiếu.</p>`);
   }
 
   function hien(cuon) {
@@ -121,9 +121,10 @@
   };
   window.buocDen = b => { if (dang() && b) den(b, false); };
   /* bảng "việc cần làm": mỗi bước chỉ nhắc việc của bước đó, bước 4 nhắc hết */
-  window.buocLoc = (o, I) => { const st = cur(); return dang() && st ? (st.b === 4 ? I : I.filter(x => x.b === st.b)) : I; };
+  window.buocLoc = (o, I) => { const st = cur(); return dang() && st ? (st.b === 4 ? I : I.filter(x => x.b === st.b)).map(x => Object.assign({}, x, { t: x.t.replace(" — hoặc bấm “Điền bằng định mức”", "") })) : I; };
   window.buocVe = () => { const st = cur(); if (!dang() || !st) return; if (!st.tay && S.lsBm && S.lsBm.R && !st.bm) { st.bm = 1; const b = macDinh(S.od); if (b !== st.b) { st.b = b; hien(false); return; } } ve(); if (st.b === 4) tomTat(S.od); };
 
+  const hd = $i("bHd"); if (hd) hd.hidden = !bat();
   /* danh sách lệnh: nói thẳng việc tiếp theo */
   window.buocTiep = (o, VS) => { if (o.trangThai !== "Đang SX" || !bat()) return ""; const t = lsxSt(o);
     const [b, x] = t === "Tạm dừng" ? [0, "Đang tạm dừng" + (o.tienDoLyDo ? ": " + o.tienDoLyDo : "")] : t !== "Đang sản xuất" ? [1, "In phiếu phối liệu, giao xưởng"] : VS && !VS[o.so] ? [2, "Trộn xong thì ghi biên bản BM.06, vệ sinh"] : [3, "Ghi số thực tế rồi hoàn thành"];
