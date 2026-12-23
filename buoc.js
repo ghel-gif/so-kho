@@ -78,7 +78,7 @@
     const box = $i("bTom"); if (!box) return; const sp = itemBy(o.maSP) || {}, val = id => ($i(id) || {}).value || "", sl = +val("htSL") || 0, kt = lsKT(o), dk = +o.slDuKien || 0;
     const thieu = t => `<b class="out">${t}</b>`, pt = dk && sl ? sl / dk * 100 : 0;
     const D = [["Sản phẩm", esc(sp.ten || o.maSP)], ["Nhập kho", sl ? `<b>${kg(sl)} kg</b> <small>(kế hoạch ${kg(dk)} kg${pt ? ", đạt " + nf.format(Math.round(pt * 10) / 10) + "%" : ""})</small>` : thieu("chưa ghi số kg")],
-      ["Số lô", esc(val("htLo") || o.so)], ["Ngày sản xuất", val("htNsx") ? dmy(val("htNsx")) : "—"], ["Ngày hoàn thành", val("htNgay") ? dmy(val("htNgay")) : thieu("chưa ghi")],
+      ["Số lô sản xuất", esc(val("htLo") || o.so)], ["Ngày sản xuất", val("htNsx") ? dmy(val("htNsx")) : "—"], ["Ngày hoàn thành", val("htNgay") ? dmy(val("htNgay")) : thieu("chưa ghi")],
       ["Người trộn", esc(pickVal("htNSX")) || thieu("chưa chọn")], ["QC", esc(qcVal("htQC")) || thieu("chưa chọn")]];
     if (isLiq(sp)) D.splice(2, 0, ["Tỷ trọng thực tế", +val("htTT") ? ttf(+val("htTT")) + " g/ml" : "chưa đo (ghi sau cũng được)"]);
     const L = S.odLines || [];
