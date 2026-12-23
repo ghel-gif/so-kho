@@ -17,7 +17,7 @@ const CHU_DAY = { 'Asata': 'Công ty CP BVTV Asata Hoa Kỳ', 'Đồng Phát': '
   'Nano Nhật Bản': 'Công ty CP QT CN Nano Nhật Bản', 'Hanearl VN': 'Công ty TNHH Hanearl VN' };
 const chuDay_ = c => CHU_DAY[c || 'Asata'] || c;
 const chuList_ = items => { const L = CHU_HANG.slice(); (items || []).forEach(i => { if (i.chuHang && L.indexOf(i.chuHang) < 0) L.push(i.chuHang); }); return L; };
-const LYDO_XNB = ['Rửa máy / vệ sinh thiết bị', 'Lấy mẫu QC / lưu mẫu', 'Hủy hàng hỏng, quá hạn', 'Xuất trả nhà cung cấp', 'Xuất bán / giao khách hàng', 'Khác'];
+const LYDO_XNB = ['Bổ sung lệnh phối trộn', 'Rửa máy / vệ sinh thiết bị', 'Lấy mẫu QC / lưu mẫu', 'Hủy hàng hỏng, quá hạn', 'Xuất trả nhà cung cấp', 'Xuất bán / giao khách hàng', 'Khác'];
 const QC_TT = ['Chờ kiểm', 'Đạt', 'Không đạt'];
 const ROLES = { QL: 'Quản lý', KT: 'Kế toán', TK: 'Thủ kho', NV: 'Nhân viên', KTK: 'Kế toán kho', XEM: 'Chỉ xem' };
 const LOAI = ['Nhập', 'Xuất', 'Kiểm kê'];
@@ -1528,6 +1528,7 @@ function saveXNB(a, p) {
   if (!isYmd_(p.ngay)) throw new Error('Ngày không hợp lệ.');
   if (LYDO_XNB.indexOf(p.lyDo) < 0) throw new Error('Chọn lý do xuất.');
   if (p.lyDo === 'Khác' && !String(p.ghiChu || '').trim()) throw new Error('Lý do "Khác": ghi rõ lý do ở ô Ghi chú.');
+  if (p.lyDo === 'Bổ sung lệnh phối trộn' && !String(p.ghiChu || '').trim()) throw new Error('Bổ sung lệnh phối trộn: ghi số lệnh ở ô Ghi chú (VD: AHK.2612.151).');
   if (p.lyDo === 'Xuất bán / giao khách hàng' && !String(p.boPhan || '').trim()) throw new Error('Xuất bán: ghi tên khách hàng.');
   if (!String(p.nguoiNhan || '').trim()) throw new Error('Ghi tên người nhận.');
   const src = (p.lines || []).filter(l => l && l.ma);
@@ -1550,7 +1551,7 @@ function saveXNB(a, p) {
       if (it.theoLo) checkLotOut_(it, lot[0], L, p.ngay);
       const id = so + '-' + (k + 1), kgv = Math.round(tx * it.heSo * 1e4) / 1e4;
       outWarn_(G, it, lot[0], kgv, L, B, p.ngay);
-      out.push([id, now, p.ngay, 'Xuất', it.ma, tx, it.donVi, kgv, so, ((p.lyDo === 'Xuất bán / giao khách hàng' ? 'Xuất bán · ' + String(p.boPhan || '').trim() : 'Xuất nội bộ · ' + p.lyDo) + (p.ghiChu ? ' · ' + p.ghiChu : '')).slice(0, 200), me.ten, '', ''].concat(lot));
+      out.push([id, now, p.ngay, 'Xuất', it.ma, tx, it.donVi, kgv, so, xnbGhi_(p.lyDo, p.boPhan, p.ghiChu), me.ten, '', ''].concat(lot));
       lines.push({ id, ma: it.ma, ten: it.ten, donVi: it.donVi, lo: lot[0], nsx: lot[1], hsd: lot[2], yc, tx, kg: kgv, theoLo: !!it.theoLo });
     });
     outConfirm_(G, me, 'Phiếu xuất nội bộ ' + so);
@@ -1559,6 +1560,36 @@ function saveXNB(a, p) {
     sheet_(SH.XNB).appendRow([so, p.ngay, p.lyDo, String(p.nguoiNhan).trim().slice(0, 100), String(p.boPhan || '').trim().slice(0, 100), String(p.ghiChu || '').trim().slice(0, 200), me.ten, now, '', '', JSON.stringify(lines)]);
     log_(me, 'Lập phiếu xuất nội bộ', so, p.lyDo + ' · ' + lines.map(l => l.ma + ' ' + l.tx + ' ' + l.donVi).join(', '));
     return xnbOut_(xnbRows_().find(x => x.so === so), me);
+  } finally { lock.releaseLock(); }
+}
+/** Ghi chú trên dòng thẻ kho của phiếu xuất nội bộ. */
+function xnbGhi_(lyDo, boPhan, ghiChu) {
+  return ((lyDo === 'Xuất bán / giao khách hàng' ? 'Xuất bán · ' + String(boPhan || '').trim() : 'Xuất nội bộ · ' + lyDo) + (ghiChu ? ' · ' + ghiChu : '')).slice(0, 200);
+}
+/** Sửa lý do / ghi chú của phiếu đã lập (anh Ghel 23/12) — không đổi số lượng; ghi lại cả trên thẻ kho. */
+function setXNBLyDo(a, so, lyDo, ghiChu) {
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]);
+  if (LYDO_XNB.indexOf(lyDo) < 0) throw new Error('Chọn lý do xuất.');
+  const gc = String(ghiChu || '').trim().slice(0, 200);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const x = xnbRows_().find(r => r.so === so);
+    if (!x) throw new Error('Không tìm thấy phiếu ' + so);
+    const why = xnbEditable_(x, me); if (why) throw new Error(why);
+    checkLock_(x.ngay);
+    if (!(me.vaiTro === ROLES.QL || me.vaiTro === ROLES.KT || x.nguoiLap === me.ten)) throw new Error('Chỉ người lập phiếu, Kế toán hoặc Quản lý được sửa.');
+    const BAN = 'Xuất bán / giao khách hàng';
+    if (lyDo !== x.lyDo && (lyDo === BAN || x.lyDo === BAN)) throw new Error('Không đổi qua lại với "' + BAN + '" được (ô bộ phận / khách hàng khác nhau). Huỷ phiếu và lập lại.');
+    if (lyDo === 'Khác' && !gc) throw new Error('Lý do "Khác": ghi rõ lý do ở ô Ghi chú.');
+    if (lyDo === 'Bổ sung lệnh phối trộn' && !gc) throw new Error('Bổ sung lệnh phối trộn: ghi số lệnh ở ô Ghi chú (VD: AHK.2612.151).');
+    const doi = [['Lý do', x.lyDo, lyDo], ['Ghi chú', x.ghiChu, gc]].filter(d => d[1] !== d[2]);
+    if (!doi.length) throw new Error('Không có gì thay đổi.');
+    const sh = sheet_(SH.XNB); sh.getRange(x.row, 3).setValue(lyDo); sh.getRange(x.row, 6).setValue(gc);
+    const ph = sheet_(SH.PH), ids = ph.getRange(2, 1, Math.max(ph.getLastRow() - 1, 1), 1).getValues().map(r => str_(r[0]));
+    x.lines.forEach(l => { const i = ids.indexOf(l.id); if (i >= 0) ph.getRange(i + 2, 10).setValue(xnbGhi_(lyDo, x.boPhan, gc)); });
+    log_(me, 'Sửa lý do phiếu xuất nội bộ', so, doi.map(d => d[0] + ': ' + (d[1] || '(trống)') + ' → ' + (d[2] || '(trống)')).join(' · '));
+    x.lyDo = lyDo; x.ghiChu = gc;
+    return xnbOut_(x, me);
   } finally { lock.releaseLock(); }
 }
 function adjustXNB(a, so, txs) {
