@@ -1130,7 +1130,8 @@ function completeOrder(a, so, d) {
     needScope_(me, sp);
     const now = new Date(), base = Utilities.formatDate(now, tz_(), 'yyMMddHHmmss');
     const cfg = settings_(), mv0 = moves_(), L = lots_(items, mv0, cfg), B = balances_(items, mv0), G = outGuard_(a), out = [];
-    (d.lines || []).forEach((l, k) => {
+    const kt = !!(o.lechOK && o.lechOK.kt); /* lệnh đánh dấu "Không trừ vật tư" (vật tư đã ra kho từ trước): chỉ nhập sản phẩm */
+    (kt ? [] : d.lines || []).forEach((l, k) => {
       const sl = num_(l.sl), it = find(l.ma);
       if (!it) throw new Error('Không có mã vật tư ' + l.ma);
       needScope_(me, it);
@@ -1142,7 +1143,7 @@ function completeOrder(a, so, d) {
       out.push([base + 'X' + k, now, d.ngay, 'Xuất', it.ma, sl, it.donVi, kgX,
         so, 'Xuất cho lệnh SX', me.ten, '', so].concat(lotX));
     });
-    if (!out.length) throw new Error('Chưa nhập số lượng vật tư thực tế đã xuất.');
+    if (!out.length && !kt) throw new Error('Chưa nhập số lượng vật tư thực tế đã xuất.');
     outConfirm_(G, me, 'Hoàn thành lệnh ' + so);
     let loSP = String(d.lo || '').trim(), nsxSP = d.nsx;
     if (isGC_(so) && sp.theoLo) {
@@ -1185,6 +1186,20 @@ function setOrderLech(a, so, lyDo) {
     return { so, lechOK: lechOf_(v) };
   } finally { lock.releaseLock(); }
 }
+/** Đánh dấu lệnh SX "Không trừ vật tư" (anh Ghel 23/12/2026): vật tư đã xuất kho từ trước. Lệnh không giữ vật tư, khi hoàn thành chỉ nhập kho sản phẩm. Lý do trống = bỏ đánh dấu. Lưu cột 17 LenhSX, thêm kt:1. */
+function setOrderKhongTru(a, so, lyDo) {
+  const me = auth_(a, [ROLES.QL, ROLES.KT]); needCT_(me);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const row = orderRow_(so), od = orders_().find(x => x.so === so);
+    if (!od) throw new Error('Không tìm thấy lệnh ' + so + '.');
+    if (od.trangThai !== 'Đang SX') throw new Error('Lệnh ' + so + ' không còn đang SX. Mở lại lệnh rồi mới đổi được.');
+    const l = String(lyDo || '').trim().slice(0, 300), v = l ? JSON.stringify({ l, n: me.ten, t: Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm'), kt: 1 }) : '';
+    lxHead_(); sheet_(SH.LX).getRange(row, 17).setValue(v);
+    log_(me, l ? 'Lệnh SX: không trừ vật tư' : 'Lệnh SX: trừ vật tư lại như thường', so, l);
+    return { so, lechOK: lechOf_(v) };
+  } finally { lock.releaseLock(); }
+}
 function reopenOrder(a, so) {
   const me = auth_(a, [ROLES.QL, ROLES.KT]); needCT_(me);
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -1198,7 +1213,7 @@ function reopenOrder(a, so) {
     }
     const lx = sheet_(SH.LX);
     lx.getRange(row, 5, 1, 3).setValues([['Đang SX', '', '']]);
-    if (str_(lx.getRange(row, 17).getValue())) lx.getRange(row, 17).setValue(''); /* mở lại lệnh: bỏ chấp nhận lệch cũ, hoàn thành lại thì xét lại */
+    if (str_(lx.getRange(row, 17).getValue()) && !(od && od.lechOK && od.lechOK.kt)) lx.getRange(row, 17).setValue(''); /* mở lại lệnh: bỏ chấp nhận lệch cũ, hoàn thành lại thì xét lại */
     lx.getRange(row, 9).setValue('');
     log_(me, 'Mở lại lệnh SX', so, 'Huỷ các phiếu xuất/nhập của lệnh');
     return true;
