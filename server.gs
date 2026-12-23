@@ -1206,8 +1206,10 @@ function setOrderLech(a, so, lyDo) {
   } finally { lock.releaseLock(); }
 }
 /** Đánh dấu lệnh SX "Không trừ vật tư" (anh Ghel 23/12/2026): vật tư đã xuất kho từ trước. Lệnh không giữ vật tư, khi hoàn thành chỉ nhập kho sản phẩm. Lý do trống = bỏ đánh dấu. Lưu cột 17 LenhSX, thêm kt:1. */
+const KT_LENH_ = ['AHK.2612.147']; /* chỉ lệnh Dofama này được đánh dấu */
 function setOrderKhongTru(a, so, lyDo) {
   const me = auth_(a, [ROLES.QL, ROLES.KT]); needCT_(me);
+  if (String(lyDo || '').trim() && KT_LENH_.indexOf(so) < 0) throw new Error('Lệnh ' + so + ' phải trừ vật tư như thường.');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const row = orderRow_(so), od = orders_().find(x => x.so === so);
