@@ -233,7 +233,7 @@ function items_() {
   const all = rows_(SH.VT).filter(r => str_(r[0])).map(r => ({
     ma: str_(r[0]), ten: str_(r[1]), nhom: str_(r[2]) || 'Khác', donVi: str_(r[3]) || 'kg',
     heSo: num_(r[4]) || 1, dauKy: num_(r[5]), toiThieu: num_(r[6]),
-    theoLo: str_(r[7]) === 'Có', hanThang: num_(r[8]), chuHang: str_(r[9]), hamLuong: str_(r[10]), kho: str_(r[11])
+    theoLo: str_(r[7]) === 'Có', hanThang: num_(r[8]), chuHang: str_(r[9]), hamLuong: str_(r[10]), kho: str_(r[11]), maAmis: str_(r[12])
   }));
   return xlAn_() ? all.filter(i => dbOf_(i) !== 'xl') : all; /* Kho hàng xử lý: người khác không thấy mã, tồn, lô, phiếu */
 }
@@ -879,7 +879,9 @@ function saveItem(a, it, isNew) {
     if (it.theoLo && num_(it.dauKy) && (isNew || num_(it.dauKy) !== dkCu)) throw new Error('Hàng theo dõi lô: để tồn đầu kỳ = 0 và nhập tồn đầu bằng phiếu Nhập theo từng lô.');
     const chu = String(it.chuHang || '').trim() === 'Asata' ? '' : String(it.chuHang || '').trim().slice(0, 60);
     const row = [ma, ten, NHOM.indexOf(it.nhom) >= 0 ? it.nhom : 'Khác', dv, heSo, num_(it.dauKy), num_(it.toiThieu),
-      it.theoLo ? 'Có' : '', num_(it.hanThang) || '', chu, String(it.hamLuong || '').trim().slice(0, 200), String(it.kho || '').trim().slice(0, 80)];
+      it.theoLo ? 'Có' : '', num_(it.hanThang) || '', chu, String(it.hamLuong || '').trim().slice(0, 200), String(it.kho || '').trim().slice(0, 80),
+      it.maAmis === undefined ? (idx >= 0 ? str_(rows_(SH.VT)[idx][12]) : '') : String(it.maAmis || '').trim().slice(0, 60)]; /* mã bên AMIS để đối chiếu (23/12/2026) */
+    if (!str_(sh.getRange(1, 13).getValue())) sh.getRange(1, 13).setValue('Mã AMIS').setFontWeight('bold');
     if (!str_(sh.getRange(1, 12).getValue())) sh.getRange(1, 12).setValue('Kho').setFontWeight('bold');
     if (isNew) {
       if (idx >= 0) throw new Error('Mã ' + ma + ' đã tồn tại.');
@@ -888,13 +890,30 @@ function saveItem(a, it, isNew) {
     } else {
       if (idx < 0) throw new Error('Không tìm thấy mã ' + ma);
       const old = sh.getRange(idx + 2, 1, 1, row.length).getValues()[0];
-      const H = ['Mã', 'Tên', 'Nhóm', 'Đơn vị', 'Hệ số', 'Tồn đầu kỳ', 'Tối thiểu', 'Theo lô', 'Hạn (tháng)', 'Chủ hàng', 'Hàm lượng', 'Kho'];
+      const H = ['Mã', 'Tên', 'Nhóm', 'Đơn vị', 'Hệ số', 'Tồn đầu kỳ', 'Tối thiểu', 'Theo lô', 'Hạn (tháng)', 'Chủ hàng', 'Hàm lượng', 'Kho', 'Mã AMIS'];
       if (lockEnd_() && String(old[5]) !== String(row[5])) throw new Error('Sổ đã khoá đến hết ' + lockMonth_() + ': không sửa tồn đầu kỳ được nữa. Dùng phiếu Kiểm kê để điều chỉnh.');
       const diff = row.map((v, k) => String(old[k]) === String(v) ? '' : H[k] + ': ' + str_(old[k]) + ' → ' + v).filter(String);
       sh.getRange(idx + 2, 1, 1, row.length).setValues([row]);
       if (diff.length) log_(me, 'Sửa vật tư', ma, diff.join(' · '));
     }
     return true;
+  } finally { lock.releaseLock(); }
+}
+
+/** Điền mã AMIS cho nhiều mã vật tư cùng lúc: ds = [[mã Sổ Kho, mã AMIS], …]. Chỉ điền ô đang trống, không ghi đè. */
+function setMaAmisNhieu(a, ds) {
+  const me = auth_(a, [ROLES.QL, ROLES.KT]);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_(SH.VT), R = rows_(SH.VT), at = {}; R.forEach((r, i) => { if (str_(r[0])) at[str_(r[0])] = i; });
+    const thieu = [], coSan = []; let n = 0;
+    if (!str_(sh.getRange(1, 13).getValue())) sh.getRange(1, 13).setValue('Mã AMIS').setFontWeight('bold');
+    (ds || []).forEach(([ma, am]) => { ma = String(ma || '').trim(); am = String(am || '').trim().slice(0, 60); const i = at[ma]; if (!am) return; if (i === undefined) { thieu.push(ma); return; }
+      if (dbOf_({ kho: str_(R[i][11]) }) === 'xl') xlGuard_({ kho: KHO_DB.xl.kho });
+      if (str_(R[i][12])) { if (str_(R[i][12]) !== am) coSan.push(ma); return; }
+      sh.getRange(i + 2, 13).setValue(am); n++; });
+    if (n) log_(me, 'Điền mã AMIS', n + ' mã', '');
+    return { n, thieu, coSan };
   } finally { lock.releaseLock(); }
 }
 
