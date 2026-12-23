@@ -141,5 +141,5 @@
   /* danh sách lệnh: nói thẳng việc tiếp theo */
   window.buocTiep = (o, VS) => { if (o.trangThai !== "Đang SX" || !bat()) return ""; const t = lsxSt(o);
     const [b, x] = t === "Tạm dừng" ? [0, "Đang tạm dừng" + (o.tienDoLyDo ? ": " + o.tienDoLyDo : "")] : t !== "Đang sản xuất" ? [1, "In phiếu phối liệu, giao xưởng"] : VS && !VS[o.so] ? [2, "Trộn xong thì ghi biên bản BM.06, vệ sinh"] : [3, "Ghi số thực tế rồi hoàn thành"];
-    return `<div class="btiep"><span>${b ? `<b>Bước ${b}/4</b> ` : ""}${esc(x)}</span><em>Mở lệnh ›</em></div>`; };
+    return `<div class="btiep" data-b="${b}"><span>${b ? `<b>Bước ${b}/4</b> ` : ""}${esc(x)}</span><em>Mở lệnh ›</em></div>`; };
 })();
