@@ -29,8 +29,12 @@
   function chia(v) {
     const g = (el, b) => { if (el) el.dataset.b = b; }, q = s => v.querySelector(s), f = $i("htForm");
     g($i("lsxTd"), "1"); g($i("gcQ"), "1"); g(q(":scope>.kv"), "1"); g(q(":scope>.odInfo"), "1"); g(q(".dgf-bar"), "2");
-    const p = $i("odBM02"); if (p) { const r = p.parentNode; g(r, "1 2"); [...r.children].forEach(b => g(b, b === p ? "1" : "2")); }
+    const p = $i("odBM02"); if (p) { p.textContent = "🖨 In phiếu phối liệu đưa xưởng (BM.02)"; $i("bLam").after(p.parentNode); const td = $i("lsxTd"); if (td) p.parentNode.after(td); const r = p.parentNode; g(r, "1 2"); [...r.children].forEach(b => g(b, b === p ? "1" : "2")); }
     if (!f) return; g(f, "3 4");
+    /* bước 3: cân BTP và vật tư lên đầu; người làm, số lô, ngày (đã điền sẵn) xuống dưới để kiểm lại */
+    const act = [...f.children].find(c => c.classList.contains("actions")), nsx = $i("htNsx"), sau = [...f.querySelectorAll(":scope>.pickw")];
+    if (nsx && nsx.type !== "hidden") sau.push(nsx.closest(".two")); const hsd = $i("htHsd"); if (hsd) sau.push(hsd.closest("label"));
+    if (act && sau.length) { const h = document.createElement("h2"); h.className = "bh2"; h.textContent = "Kiểm lại người làm, số lô, ngày (đã điền sẵn)"; act.before(h, ...sau.filter(Boolean)); }
     [...f.children].forEach(c => g(c, c.classList.contains("actions") ? "3 4" : "3"));
     g($i("odCancel"), "4"); g($i("htTam"), "3"); g($i("htSave"), "4"); g($i("htNgLuu"), "0");
   }
@@ -49,7 +53,7 @@
       }
       const s = row.querySelector(".odlo"); if (s && s.options.length < 2) { s.hidden = true; const t = row.querySelector("[data-split]"); if (t) t.hidden = true; }
     });
-    const fill = $i("odFill"), h2 = [...f.querySelectorAll("h2")].pop();
+    const fill = $i("odFill"), h2 = [...f.querySelectorAll("h2:not(.bh2)")].pop();
     if (fill && h2 && !lsKT(o) && !$i("bFill")) {
       const d = document.createElement("div"); d.className = "bfill"; d.dataset.b = "3";
       d.innerHTML = '<button type="button" class="btn" id="bFill">✓ Xưởng dùng đúng định mức hết</button><span class="note">Bấm nút này nếu dùng đúng như phiếu, rồi chỉ sửa dòng nào khác. Ô đã ghi thì giữ nguyên.</span>';
