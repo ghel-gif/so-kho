@@ -434,7 +434,7 @@ function getHistory(a, thang, ma) {
 function getItemLog(a, ma) {
   const me = auth_(a), it = items_().find(i => i.ma === ma);
   if (!it) throw new Error('Không có mã vật tư ' + ma);
-  if (pvMu_(me, ma)) throw new Error('Không mở được thẻ kho ' + ma + '. Liên hệ Quản lý.');
+  if (pvMu_(me, ma) || me.khongTon) throw new Error('Không mở được thẻ kho ' + ma + '. Liên hệ Quản lý.');
   const duAn = moves_().filter(m => m.ma === ma && SO_DU_(m)).reduce((t, m) => t + (m.loai === 'Xuất' ? -m.kg : m.kg), 0); /* phần tồn nằm ở các phiếu máy chủ không gửi */
   let ton = it.dauKy + duAn;
   const rows = moves_().filter(m => m.ma === ma && !SO_DU_(m)).sort((x, y) => (x.ngay + x.id).localeCompare(y.ngay + y.id)).map(m => {

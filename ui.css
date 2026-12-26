@@ -1655,7 +1655,7 @@ input:not(:focus){text-overflow:ellipsis}
 .gm-lotr{display:flex;flex-direction:column;gap:5px;margin:6px 0 14px;max-height:250px;overflow:auto}.gm-lotr .gm-lotb{flex:0 0 auto;min-height:34px}.gm-lotb{text-align:left;padding:6px 10px;border:1px solid var(--line,#d6dde1);border-radius:8px;background:transparent;color:inherit;cursor:pointer;font:inherit}.gm-lotb:hover{border-color:#0f6f64;background:rgba(15,111,100,.08)}.gm-lotb small{opacity:.7;margin-left:6px}
 
 /* tài khoản bị chặn xem tồn kho */
-body.no-ton [data-tab="ton"],body.no-ton [data-tab="nhap"],body.no-ton [data-tab="xnb"],body.no-ton [data-tab="kk"],body.no-ton [data-tab="ls"],body.no-ton [data-tab="bc"]{display:none!important}
+body.no-ton [data-tab="nhap"],body.no-ton [data-tab="xnb"],body.no-ton [data-tab="kk"],body.no-ton [data-tab="ls"],body.no-ton [data-tab="bc"]{display:none!important}
 
 /* ===== 23/12/2026 · Phối trộn làm theo 4 bước (buoc.js) ===== */
 #odView.buoc .b-an{display:none!important}
@@ -1707,3 +1707,22 @@ body.no-ton [data-tab="ton"],body.no-ton [data-tab="nhap"],body.no-ton [data-tab
 #lsxRows .row .name{font-size:16px;font-weight:800}#lsxRows .row .kg{font-size:18px;font-weight:800}#lsxRows .row .st{font-size:12.5px;font-weight:800;margin-left:4px}
 .btiep{font-weight:600}.btiep b{display:inline-block;background:#1d4ed8;color:#fff;border-radius:7px;padding:3px 10px;margin-right:6px}.btiep[data-b="1"] b{background:#b45309}.btiep[data-b="3"] b{background:#15803d}
 .btiep em{background:#1d4ed8;color:#fff;border-radius:8px;padding:6px 14px}.bhd summary{font-size:15.5px}
+
+/* 27/12/2026 (anh Ghel): vật tư của lệnh phối trộn thành bảng hàng ngang có kẻ dòng — Vật tư · Định mức · Tồn kho · Lô · Thực tế */
+#htForm>.lines.vtb{gap:0;max-width:1160px!important;border:1.5px solid color-mix(in srgb,var(--ink) 32%,var(--surface));border-radius:10px;overflow:hidden}
+#odView #htForm .line.vtr,#odView.buoc #htForm .line.vtr,#odView.buoc #htForm .line.vtr.co-dm{display:grid;grid-template-columns:minmax(0,1fr) 104px 104px minmax(0,230px) auto 132px 30px;gap:6px 10px;align-items:center;padding:8px 10px;border-top:0;border-bottom:1.5px solid color-mix(in srgb,var(--ink) 32%,var(--surface));margin:0}
+#htForm .line.vtr:last-child{border-bottom:0}#htForm .line.vtr:nth-child(odd):not(.vth){background:color-mix(in srgb,var(--ink) 3.5%,var(--surface))}
+#htForm .line.vtr:focus-within{background:color-mix(in srgb,#2563eb 11%,var(--surface))!important;box-shadow:inset 4px 0 0 #2563eb}
+#htForm .line.vtr>*{grid-row:1;min-width:0}#htForm .line.vtr .lbl{grid-column:1}#htForm .line.vtr .vdm{grid-column:2}#htForm .line.vtr .vton{grid-column:3}#htForm .line.vtr .vlo{grid-column:4;display:flex;gap:6px;align-items:center}
+#htForm .line.vtr .dmok{grid-column:5}#htForm .line.vtr .odq,#htForm .line.vtr .vtt{grid-column:6}#htForm .line.vtr .x,#htForm .line.vtr.vth>span{grid-column:7}
+#htForm .line.vtr .vdm,#htForm .line.vtr .vton{text-align:right;font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}#htForm .line.vtr .vton{font-weight:700}
+#htForm .line.vtr .vma{display:inline-block;font:600 12.5px ui-monospace,Consolas,monospace;color:var(--muted);margin-right:4px}
+#htForm .line.vtr .vlo select{grid-column:auto!important;min-width:0;flex:1 1 auto;max-width:none}#htForm .line.vtr .vlo1{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+#htForm .line.vtr .odq{width:100%;font-size:16px;font-weight:700;text-align:right}#htForm .line.vtr .tcuoi{margin-top:4px}
+#htForm .line.vtr.vth{background:color-mix(in srgb,var(--ink) 8%,var(--surface));font-size:12.5px;font-weight:800;color:var(--ink);text-transform:uppercase;letter-spacing:.02em;border-bottom:2px solid var(--ink);padding:7px 10px}
+#htForm .line.vtr.vth .lbl{font-size:12.5px!important;font-weight:800!important}#htForm .line.vtr.vth .vtt{text-align:right}#htForm .line.vtr.vth .vdm,#htForm .line.vtr.vth .vton{font-size:12.5px;font-weight:800}
+@media (max-width:820px){#htForm .line.vtr.vth{display:none!important}
+  #odView #htForm .line.vtr,#odView.buoc #htForm .line.vtr,#odView.buoc #htForm .line.vtr.co-dm{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 120px 28px;padding:9px 8px}
+  #htForm .line.vtr .lbl{grid-column:1/-1;grid-row:1}#htForm .line.vtr .vdm{grid-column:1/3;grid-row:2;text-align:left}#htForm .line.vtr .vton{grid-column:1/3;grid-row:3;text-align:left}
+  #htForm .line.vtr .odq{grid-column:3;grid-row:2/4}#htForm .line.vtr .x{grid-column:4;grid-row:2/4}#htForm .line.vtr .vlo{grid-column:1/3;grid-row:4}#htForm .line.vtr .dmok{grid-column:3/5;grid-row:4;justify-self:end}
+  #htForm .line.vtr .vlo:empty{display:none}#htForm .line.vtr :is(.vdm,.vton)::before{content:attr(data-l) ": ";font-weight:400;font-size:12px;color:var(--muted)}#htForm .line.vtr :is(.vdm,.vton){font-size:13.5px;white-space:nowrap}}

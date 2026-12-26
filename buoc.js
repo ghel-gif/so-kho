@@ -47,11 +47,11 @@
       inp.placeholder = "ghi số " + it.donVi; inp.setAttribute("aria-label", "Số " + it.donVi + " đã dùng của " + it.ten);
       if (l.dm && !row.querySelector(".dmok")) {
         const dm = r3(l.dm * o.slDuKien);
-        const b = document.createElement("button"); b.type = "button"; b.className = "btn small dmok"; b.textContent = "Đúng " + kg(dm) + " " + it.donVi; b.title = "Dùng đúng định mức: điền " + kg(dm);
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn small dmok"; b.textContent = row.classList.contains("vtr") ? "Đúng định mức" : "Đúng " + kg(dm) + " " + it.donVi; b.title = "Dùng đúng định mức: điền " + kg(dm);
         b.onclick = () => { inp.value = String(dm); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true })); };
         inp.before(b); row.classList.add("co-dm");
       }
-      const s = row.querySelector(".odlo"); if (s && s.options.length < 2) { s.hidden = true; const t = row.querySelector("[data-split]"); if (t) t.hidden = true; }
+      const s = row.querySelector(".odlo"); if (s && s.options.length < 2) { s.hidden = true; const t = row.querySelector("[data-split]"); if (t) t.hidden = true; const c = row.querySelector(".vlo"); if (c && l.lo && !c.querySelector(".vlo1")) { const e = document.createElement("span"); e.className = "vlo1"; e.textContent = (typeof loName === "function" ? loName(l.lo) : l.lo); c.appendChild(e); } }
     });
     const fill = $i("odFill"), h2 = [...f.querySelectorAll("h2:not(.bh2)")].pop();
     if (fill && h2 && !lsKT(o) && !$i("bFill")) {
