@@ -25,19 +25,28 @@
   const store = v => v instanceof Date ? fmt(v, "yyyy-MM-dd HH:mm:ss") : (v === undefined || v === null ? "" : v);
 
   /* ---------- kho dữ liệu trong máy ---------- */
-  const DB = { sheets: {}, dirty: {}, backup: {}, loaded: false, ao: null };
+  const DB = { sheets: {}, dirty: {}, backup: {}, loaded: false, ao: null, chu: null };
   /* KHO THỬ: tài khoản gắn kho_thu chỉ đọc / ghi các trang "ao:<tên>" (số liệu ảo) — máy chủ (RLS) cũng chặn như vậy */
   const AO = () => !!(ME && ME.kho_thu), PX = "ao:";
   const phys = n => AO() ? PX + n : n, logi = n => AO() ? (n.startsWith(PX) ? n.slice(PX.length) : null) : (n.startsWith(PX) ? null : n);
   const vers = data => (data || []).map(v => ({ sheet: logi(v.sheet), ver: v.ver })).filter(v => v.sheet);
-  const CACHE_K0 = "sokho-web-cache-v1";
+  /* 26/12/2026 (anh Ghel — vá bảo mật): bản lưu tạm trong máy GẮN VỚI ĐÚNG 1 TÀI KHOẢN (chu). Người khác đăng nhập trên cùng máy thì bỏ bản cũ, tải lại từ máy chủ
+     theo đúng quyền của mình; đăng xuất thì xoá hẳn. Trước đây mọi tài khoản dùng chung 1 bản → người sau đọc được số liệu (kể cả công thức) của người trước. */
+  const CACHE_K0 = "sokho-web-cache-v2", CACHE_CU = ["sokho-web-cache-v1", "sokho-web-cache-v1-ao"];
   let CACHE_K = CACHE_K0;
-  function modeCheck() { const ao = AO(); if (DB.ao !== null && DB.ao !== ao) { DB.sheets = {}; DB.loaded = false; } DB.ao = ao; CACHE_K = CACHE_K0 + (ao ? "-ao" : ""); }
+  const xoaCache = () => { [CACHE_K0, CACHE_K0 + "-ao"].concat(CACHE_CU).forEach(k => { try { localStorage.removeItem(k); } catch (e) {} }); };
+  function modeCheck() { const ao = AO(), chu = ME ? ME.ten : "";
+    if ((DB.ao !== null && DB.ao !== ao) || (DB.chu !== null && DB.chu !== chu)) { DB.sheets = {}; DB.loaded = false; }
+    DB.ao = ao; DB.chu = chu; CACHE_K = CACHE_K0 + (ao ? "-ao" : ""); CACHE_CU.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} }); }
+  /* Trang mà tài khoản này KHÔNG được đọc — phải khớp hàm trang_an() ở máy chủ (sql/20_va_bao_mat.sql). Máy chủ không trả các trang này;
+     ở máy để 1 bản rỗng (ver = -1: không phải số liệu thật, không lưu tạm, không bao giờ ghi lên máy chủ) cho các màn hình khỏi lỗi. */
+  const AN_CT = ["CongThuc", "DinhMucPL", "BienBanSX", "PhongRD"], AN_TON = ["Phieu", "TonKho", "PhieuXNB"];
+  const anTrang = () => !ME || ["Quản lý", "Hệ thống"].includes(ME.vai_tro) ? [] : (ME.xem_cong_thuc ? [] : AN_CT).concat(ME.khong_xem_ton ? AN_TON : []);
   function saveCache() {
-    try { const o = {}; Object.keys(DB.sheets).forEach(n => o[n] = { ver: DB.sheets[n].ver, rows: DB.sheets[n].rows.map(r => r.map(store)) }); localStorage.setItem(CACHE_K, JSON.stringify(o)); } catch (e) { try { localStorage.removeItem(CACHE_K); } catch (e2) {} }
+    try { const o = {}; Object.keys(DB.sheets).forEach(n => { if (DB.sheets[n].ver < 0) return; o[n] = { ver: DB.sheets[n].ver, rows: DB.sheets[n].rows.map(r => r.map(store)) }; }); localStorage.setItem(CACHE_K, JSON.stringify({ chu: DB.chu, sheets: o })); } catch (e) { try { localStorage.removeItem(CACHE_K); } catch (e2) {} }
   }
   function loadCache() {
-    try { const o = JSON.parse(localStorage.getItem(CACHE_K) || "null"); if (!o) return; Object.keys(o).forEach(n => { if (["Phieu", "TonKho", "PhieuXNB"].includes(n) && !(o[n].rows || []).length) return; /* bản rỗng lưu tạm: tải lại */ DB.sheets[n] = { ver: o[n].ver, rows: o[n].rows.map(r => r.map(revive)) }; }); } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(CACHE_K) || "null"); if (!c || !c.sheets || c.chu !== DB.chu) { localStorage.removeItem(CACHE_K); return; } const o = c.sheets, an = anTrang(); Object.keys(o).forEach(n => { if (an.includes(n)) return; if (["Phieu", "TonKho", "PhieuXNB"].includes(n) && !(o[n].rows || []).length) return; /* bản rỗng lưu tạm: tải lại */ DB.sheets[n] = { ver: o[n].ver, rows: o[n].rows.map(r => r.map(revive)) }; }); } catch (e) {}
   }
   async function fetchRows(names) {
     const by = {}; names.forEach(n => by[n] = []);
@@ -55,22 +64,23 @@
   async function sync() { // tải các trang có thay đổi kể từ lần trước
     if (syncP) return syncP;
     syncP = (async () => {
+      /* quyền (xem công thức, xem tồn…) có thể vừa được Quản lý đổi: hỏi lại máy chủ mỗi 5 phút, không cần đăng nhập lại */
+      if (ME && Date.now() - meLuc > 5 * 60e3) { try { await loadMe(); } catch (e) {} if (!ME) throw new Error("Vui lòng đăng nhập."); }
       modeCheck();
       if (!DB.loaded) { loadCache(); DB.loaded = true; }
       const r0 = await sb.from("sheet_ver").select("sheet,ver"), error = r0.error;
       if (error) throw error;
-      const data = vers(r0.data);
+      const an = anTrang(), data = vers(r0.data).filter(v => !an.includes(v.sheet));
       const need = data.filter(v => !DB.sheets[v.sheet] || DB.sheets[v.sheet].ver !== +v.ver).map(v => v.sheet);
       if (need.length) {
         const by = await fetchRows(need);
         data.forEach(v => { if (need.includes(v.sheet)) DB.sheets[v.sheet] = { ver: +v.ver, rows: by[v.sheet] || [] }; });
         saveCache();
       }
-      /* 22/12/2026 (anh Ghel): tài khoản gắn khong_xem_ton KHÔNG được xem tồn kho — máy chủ (RLS, sql/19) không trả các trang phiếu kho;
-         ở máy này xoá luôn bản đã lưu tạm từ trước để không còn số tồn cũ. */
-      if (ME && ME.khong_xem_ton && ME.vai_tro !== "Quản lý") { let doi = false;
-        ["Phieu", "TonKho", "PhieuXNB"].forEach(n => { if (DB.sheets[n] && DB.sheets[n].rows.length) { DB.sheets[n] = { ver: -1, rows: [] }; doi = true; } else if (!DB.sheets[n]) DB.sheets[n] = { ver: -1, rows: [] }; });
-        /* ver = -1: bản rỗng này KHÔNG phải số liệu thật → người khác đăng nhập trên cùng máy phải tải lại, không ghi đè lên đầu trang (lỗi 22/12/2026: mất 2 dòng TD001, TD002) */
+      /* trang không được đọc: bỏ bản đã lưu từ trước (nếu có), thay bằng bản rỗng ver = -1.
+         ver = -1: KHÔNG phải số liệu thật → không lưu tạm, không ghi lên máy chủ (lỗi 22/12/2026: bản rỗng ghi đè đầu trang Phieu, mất 2 dòng TD001, TD002) */
+      { let doi = false;
+        an.forEach(n => { const c = DB.sheets[n]; if (!c || c.ver !== -1 || c.rows.length) { if (c && c.rows.length) doi = true; DB.sheets[n] = { ver: -1, rows: [] }; } });
         if (doi) saveCache(); }
     })();
     try { await syncP; } finally { syncP = null; }
@@ -152,8 +162,8 @@
   };
 
   /* ---------- đăng nhập: dùng tài khoản Supabase thay mã PIN ---------- */
-  let ME = null;
-  async function loadMe() { const { data, error } = await sb.rpc("toi"); if (error) throw error; ME = data && data.ten ? data : null; return ME; }
+  let ME = null, meLuc = 0;
+  async function loadMe() { const { data, error } = await sb.rpc("toi"); if (error) throw error; ME = data && data.ten ? data : null; meLuc = Date.now(); return ME; }
   function auth(a, allowed, ROLES) {
     if (!ME) throw new Error("Vui lòng đăng nhập.");
     if (a && a.ten && a.ten !== ME.ten) throw new Error("Vui lòng đăng nhập lại.");
@@ -263,7 +273,10 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   const outJSON = v => JSON.parse(JSON.stringify(v === undefined ? null : v, function (k, x) { const raw = this[k]; return raw instanceof Date ? fmt(raw, "yyyy-MM-dd HH:mm:ss") : x; }));
   function restore() { Object.keys(DB.backup).forEach(n => { DB.sheets[n].rows = DB.backup[n].map(r => r.map(revive)); }); DB.dirty = {}; DB.backup = {}; }
   async function flush() {
+    /* trang tài khoản này không được đọc (bản rỗng ver = -1): mọi thay đổi ở máy đều bỏ, không gửi lên máy chủ */
+    anTrang().forEach(n => { if (DB.dirty[n]) { DB.sheets[n] = { ver: -1, rows: [] }; delete DB.dirty[n]; delete DB.backup[n]; } });
     const names = Object.keys(DB.dirty); if (!names.length) return;
+    names.forEach(n => { if (DB.sheets[n].ver === -1) throw new Error("Số liệu trên máy này chưa tải đủ (" + n + ") — bấm tải lại trang rồi làm lại. Chưa ghi gì vào kho."); });
     /* chốt chặn: trang chính đang rỗng ở máy này mà máy chủ đã có số liệu → không cho ghi (tránh ghi đè từ dòng đầu) */
     names.forEach(n => { if (["Phieu", "PhieuXNB", "VatTu", "LenhSX", "LenhDG", "CongThuc", "QCLo"].includes(n) && DB.sheets[n].ver !== 0 && !((DB.backup[n] || [])[0] || []).some(v => v !== "" && v != null)) { DB.sheets[n].ver = -1; throw new Error("Số liệu trên máy này chưa tải đủ (" + n + ") — bấm tải lại trang rồi làm lại. Chưa ghi gì vào kho."); } });
     const p = names.map(n => { const d = DB.dirty[n], R = DB.sheets[n].rows; const idx = d.replace ? R.map((_, i) => i) : [...d.idx];
@@ -491,7 +504,8 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   async function peek() { // chỉ hỏi số phiên bản từng trang – rất nhẹ; true nếu máy khác vừa đổi dữ liệu
     if (!DB.loaded) return false;
     const r0 = await sb.from("sheet_ver").select("sheet,ver"); if (r0.error) throw r0.error;
-    return vers(r0.data).some(v => !DB.sheets[v.sheet] || DB.sheets[v.sheet].ver !== +v.ver);
+    const an = anTrang();
+    return vers(r0.data).some(v => !an.includes(v.sheet) && (!DB.sheets[v.sheet] || DB.sheets[v.sheet].ver !== +v.ver));
   }
-  window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; DB.sheets = {}; DB.loaded = false; DB.ao = null; await sb.auth.signOut(); }, db: DB, khoThu: () => AO() };
+  window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; DB.sheets = {}; DB.loaded = false; DB.ao = null; DB.chu = null; xoaCache(); await sb.auth.signOut(); }, db: DB, khoThu: () => AO() };
 })();
