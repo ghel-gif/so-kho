@@ -41,8 +41,37 @@
   /* Trang mà tài khoản này KHÔNG được đọc — phải khớp hàm trang_an() ở máy chủ (sql/20_va_bao_mat.sql). Máy chủ không trả các trang này;
      ở máy để 1 bản rỗng (ver = -1: không phải số liệu thật, không lưu tạm, không bao giờ ghi lên máy chủ) cho các màn hình khỏi lỗi. */
   const AN_CT = ["CongThuc", "DinhMucPL", "BienBanSX", "PhongRD"], AN_TON = ["Phieu", "TonKho", "PhieuXNB"];
-  const anTrang = () => !ME || ["Quản lý", "Hệ thống"].includes(ME.vai_tro) ? [] : (ME.xem_cong_thuc ? [] : AN_CT).concat(ME.khong_xem_ton ? AN_TON : []);
+  /* 27/12/2026 (anh Ghel — phân quyền theo lệnh, sql/22): tài khoản bị hạn chế (chỉ thấy theo lệnh / không xem tồn / không xem công thức) KHÔNG đọc thẳng bảng,
+     mà gọi hàm doc_tat_ca() — máy chủ lọc theo quyền rồi mới gửi. HAM: thông tin máy chủ trả kèm (ai, trang nào ẩn, phạm vi lệnh).
+     XEM_NHU: Quản lý xem thử đúng những gì một tài khoản khác thấy (?xemnhu=Tên) — chỉ xem, không ghi được. */
+  let HAM = null, CHUA_CAI = false;
+  const QS = new URLSearchParams(location.search || ""), XEM_NHU0 = (QS.get("xemnhu") || "").trim(), XEM_THU0 = (QS.get("thu") || "").trim();
+  const laQL = () => !!ME && ME.vai_tro === "Quản lý";
+  const xemNhu = () => laQL() && XEM_NHU0 && XEM_NHU0 !== ME.ten ? XEM_NHU0 : "";
+  const xemThu = () => { if (!xemNhu() || !XEM_THU0) return null; const o = {}; XEM_THU0.split(",").forEach(x => { const [k, v] = x.split(":"); if (["theo_lenh", "khong_xem_ton", "xem_cong_thuc"].includes(k)) o[k] = v === "1"; }); return o; };
+  const canHam = () => !!ME && !CHUA_CAI && (!!xemNhu() || (!["Quản lý", "Hệ thống"].includes(ME.vai_tro) && (!!ME.theo_lenh || !!ME.khong_xem_ton || !ME.xem_cong_thuc)));
+  const toi = () => HAM && HAM.toi ? Object.assign({}, ME, HAM.toi) : ME; /* người mà màn hình đang thể hiện (khi xem thử: tài khoản được xem thử) */
+  const anTrang = () => HAM ? (HAM.an || []) : !ME || ["Quản lý", "Hệ thống"].includes(ME.vai_tro) ? [] : (ME.xem_cong_thuc ? [] : AN_CT).concat(ME.khong_xem_ton ? AN_TON : []);
+  const chuaCai = e => /PGRST202|schema cache|Could not find the function|does not exist/i.test(String((e && e.message) || "") + " " + String((e && e.code) || ""));
+  /* tải qua hàm: gửi khoá phiên bản các trang đang giữ, máy chủ trả các trang đã đổi (đã lọc). Trả false nếu máy chủ chưa cài sql/22 → dùng cách đọc cũ. */
+  async function syncHam() {
+    const biet = {}; if (HAM) Object.keys(DB.sheets).forEach(n => { if (DB.sheets[n].k) biet[n] = DB.sheets[n].k; });
+    const { data, error } = await sb.rpc("doc_tat_ca", { p_biet: biet, p_nhe: false, p_nhu: xemNhu() || null, p_thu: xemThu() });
+    if (error) { if (chuaCai(error)) { CHUA_CAI = true; HAM = null; return false; } throw new Error(error.message); }
+    if (!data || !data.toi) throw new Error("Máy chủ không trả số liệu (doc_tat_ca). Tải lại trang; nếu vẫn vậy báo anh Ghel.");
+    if (!HAM) { DB.sheets = {}; xoaCache(); } /* chuyển từ cách đọc cũ sang: bỏ hết bản đang giữ, kể cả bản lưu tạm trong máy */
+    HAM = { toi: data.toi, an: data.an || [], pv: data.pv || null, xemThu: !!data.xem_thu };
+    const an = HAM.an;
+    Object.keys(DB.sheets).forEach(n => { if (an.includes(n) || DB.sheets[n].ver === -1) delete DB.sheets[n]; });
+    Object.keys(data.sheets || {}).forEach(n => { const t = data.sheets[n], rows = [];
+      (t.rows || []).forEach(x => { rows[x[0]] = (x[1] || []).map(revive); });
+      const len = (+t.n || 0) + (+t.syn || 0); for (let i = 0; i < Math.max(len, rows.length); i++) if (!rows[i]) rows[i] = [];
+      DB.sheets[n] = { ver: +t.ver, k: t.k, rows, n: +t.n || 0, syn: +t.syn || 0, loc: !!t.loc }; });
+    an.forEach(n => { DB.sheets[n] = { ver: -1, rows: [] }; });
+    return true;
+  }
   function saveCache() {
+    if (HAM) return; /* tài khoản bị hạn chế: không lưu số liệu trong máy */
     try { const o = {}; Object.keys(DB.sheets).forEach(n => { if (DB.sheets[n].ver < 0) return; o[n] = { ver: DB.sheets[n].ver, rows: DB.sheets[n].rows.map(r => r.map(store)) }; }); localStorage.setItem(CACHE_K, JSON.stringify({ chu: DB.chu, sheets: o })); } catch (e) { try { localStorage.removeItem(CACHE_K); } catch (e2) {} }
   }
   function loadCache() {
@@ -67,6 +96,8 @@
       /* quyền (xem công thức, xem tồn…) có thể vừa được Quản lý đổi: hỏi lại máy chủ mỗi 5 phút, không cần đăng nhập lại */
       if (ME && Date.now() - meLuc > 5 * 60e3) { try { await loadMe(); } catch (e) {} if (!ME) throw new Error("Vui lòng đăng nhập."); }
       modeCheck();
+      if (canHam()) { DB.loaded = true; if (await syncHam()) return; }
+      if (HAM) { HAM = null; DB.sheets = {}; DB.loaded = false; } /* vừa được bỏ hạn chế: quay về cách đọc thường */
       if (!DB.loaded) { loadCache(); DB.loaded = true; }
       const r0 = await sb.from("sheet_ver").select("sheet,ver"), error = r0.error;
       if (error) throw error;
@@ -111,7 +142,7 @@
     get R() { return DB.sheets[this.n].rows; }
     getName() { return this.n; }
     getSheetId() { return this.n; }
-    getLastRow() { const R = this.R; let i = R.length; while (i > 0 && !(R[i - 1] || []).some(v => v !== "" && v !== null && v !== undefined)) i--; return i; }
+    getLastRow() { const R = this.R, t = DB.sheets[this.n]; let i = R.length; while (i > 0 && !(R[i - 1] || []).some(v => v !== "" && v !== null && v !== undefined)) i--; if (t.loc) i = Math.max(i, t.n + t.syn); return i; }
     getLastColumn() { return Math.max(1, ...this.R.map(r => { let j = r.length; while (j > 0 && (r[j - 1] === "" || r[j - 1] == null)) j--; return j; })); }
     getMaxRows() { return Math.max(1000, this.R.length); }
     getMaxColumns() { return Math.max(26, this.getLastColumn()); }
@@ -167,10 +198,12 @@
   function auth(a, allowed, ROLES) {
     if (!ME) throw new Error("Vui lòng đăng nhập.");
     if (a && a.ten && a.ten !== ME.ten) throw new Error("Vui lòng đăng nhập lại.");
-    const role = ME.vai_tro || ROLES.XEM;
+    const U = toi(), role = U.vai_tro || ROLES.XEM;
     if (allowed && allowed.indexOf(role) < 0) throw new Error('Tài khoản "' + role + '" không có quyền làm việc này.');
-    const nhom = String(ME.pham_vi || "").split(",").map(x => x.trim()).filter(Boolean);
-    return { ten: ME.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!ME.quyen_qc, ct: role === ROLES.QL || !!ME.xem_cong_thuc, khongTon: role !== ROLES.QL && !!ME.khong_xem_ton };
+    const nhom = String(U.pham_vi || "").split(",").map(x => x.trim()).filter(Boolean);
+    const map = a => { const o = {}; (a || []).forEach(x => { o[x] = 1; }); return o; }, P = HAM && HAM.pv;
+    return { ten: U.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!U.quyen_qc, ct: role === ROLES.QL || !!U.xem_cong_thuc, khongTon: role !== ROLES.QL && !!U.khong_xem_ton,
+      theoLenh: !!P, pv: P ? { lenh: map(P.lenh), sp: map(P.sp), ma: map(P.ma), gio: P.gio || 72 } : null, xemThu: HAM && HAM.xemThu ? ME.ten : "" };
   }
 
   /* ---------- nạp mã máy chủ của Sổ Kho cũ ---------- */
@@ -276,15 +309,20 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
     /* trang tài khoản này không được đọc (bản rỗng ver = -1): mọi thay đổi ở máy đều bỏ, không gửi lên máy chủ */
     anTrang().forEach(n => { if (DB.dirty[n]) { DB.sheets[n] = { ver: -1, rows: [] }; delete DB.dirty[n]; delete DB.backup[n]; } });
     const names = Object.keys(DB.dirty); if (!names.length) return;
+    if (HAM && HAM.xemThu) throw new Error("Đang XEM THỬ như " + HAM.toi.ten + " — chỉ xem, không ghi được. Bấm \"Thôi xem thử\" để về tài khoản của anh.");
     names.forEach(n => { if (DB.sheets[n].ver === -1) throw new Error("Số liệu trên máy này chưa tải đủ (" + n + ") — bấm tải lại trang rồi làm lại. Chưa ghi gì vào kho."); });
+    /* trang máy chủ đã lọc bớt dòng: không ghi lại cả trang; các dòng "số dư" (mã ~…) ở cuối trang không có thật trên máy chủ → dòng mới thêm phải lùi số dòng lại */
+    const soDong = (n, i) => { const t = DB.sheets[n]; if (!t.loc) return i; if (i < t.n) return i;
+      if (i < t.n + t.syn) throw new Error("Dòng số dư không sửa được (" + n + ")."); return i - t.syn; };
+    names.forEach(n => { if (DB.sheets[n].loc && DB.dirty[n].replace) throw new Error("Tài khoản này không được ghi lại cả trang " + n + "."); });
     /* chốt chặn: trang chính đang rỗng ở máy này mà máy chủ đã có số liệu → không cho ghi (tránh ghi đè từ dòng đầu) */
     names.forEach(n => { if (["Phieu", "PhieuXNB", "VatTu", "LenhSX", "LenhDG", "CongThuc", "QCLo"].includes(n) && DB.sheets[n].ver !== 0 && !((DB.backup[n] || [])[0] || []).some(v => v !== "" && v != null)) { DB.sheets[n].ver = -1; throw new Error("Số liệu trên máy này chưa tải đủ (" + n + ") — bấm tải lại trang rồi làm lại. Chưa ghi gì vào kho."); } });
     const p = names.map(n => { const d = DB.dirty[n], R = DB.sheets[n].rows; const idx = d.replace ? R.map((_, i) => i) : [...d.idx];
-      return { sheet: phys(n), base_ver: DB.sheets[n].ver, replace: d.replace, rows: idx.map(i => [i, (R[i] || []).map(store)]) }; });
+      return { sheet: phys(n), base_ver: DB.sheets[n].ver, replace: d.replace, rows: idx.map(i => [soDong(n, i), (R[i] || []).map(store)]) }; });
     const { data, error } = await sb.rpc("ghi_nhieu", { p });
     if (error) throw new Error(error.message);
     Object.keys(data || {}).forEach(k => { const n = logi(k); if (n && DB.sheets[n]) DB.sheets[n].ver = +data[k]; });
-    DB.dirty = {}; DB.backup = {}; saveCache();
+    DB.dirty = {}; DB.backup = {}; if (!HAM) saveCache();
   }
   async function run(fn, args) {
     await ready;
@@ -392,6 +430,7 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   /* ---------- ảnh hàng / marking khi nhập kho: Supabase Storage (bucket anh-nhap) ---------- */
   const BUCKET = "anh-nhap";
   async function uploadAnh(a, id, name, mime, b64) {
+    if (HAM && HAM.xemThu) throw new Error("Đang XEM THỬ — chỉ xem, không tải file lên được.");
     if (AO()) throw new Error("Kho thử: không tải ảnh lên.");
     if (!/^image\/(jpeg|png|webp)$/.test(String(mime || ""))) throw new Error("Chỉ nhận ảnh (JPG, PNG).");
     const bin = atob(String(b64 || "")), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -407,6 +446,7 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   }
   /* ảnh chụp khi ghi bao bì về (sổ kiểm bao bì nhập kho) — không bắt buộc */
   async function uploadAnhQA(a, id, name, mime, b64) {
+    if (HAM && HAM.xemThu) throw new Error("Đang XEM THỬ — chỉ xem, không tải file lên được.");
     if (AO()) throw new Error("Kho thử: không tải ảnh lên.");
     if (!/^image\/(jpeg|png|webp)$/.test(String(mime || ""))) throw new Error("Chỉ nhận ảnh (JPG, PNG).");
     const bin = atob(String(b64 || "")), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -443,6 +483,7 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
      mỗi đêm Apps Script chép thêm 1 bản sang thư mục hồ sơ lô trên Drive ---------- */
   const HS_BUCKET = "ho-so";
   async function uploadHoSoWeb(a, ma, lo, loai, name, mime, b64, so) {
+    if (HAM && HAM.xemThu) throw new Error("Đang XEM THỬ — chỉ xem, không tải file lên được.");
     if (AO()) throw new Error("Kho thử: không tải hồ sơ lên.");
     const bin = atob(String(b64 || "")), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const k = await run("webKiemHoSo", [a, ma, lo, loai, mime, bytes.length, so]);
@@ -503,9 +544,16 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   } };
   async function peek() { // chỉ hỏi số phiên bản từng trang – rất nhẹ; true nếu máy khác vừa đổi dữ liệu
     if (!DB.loaded) return false;
+    if (HAM) { const biet = {}; Object.keys(DB.sheets).forEach(n => { if (DB.sheets[n].k) biet[n] = DB.sheets[n].k; });
+      const r = await sb.rpc("doc_tat_ca", { p_biet: biet, p_nhe: true, p_nhu: xemNhu() || null, p_thu: xemThu() }); if (r.error) throw new Error(r.error.message);
+      return ((r.data && r.data.doi) || []).length > 0; }
     const r0 = await sb.from("sheet_ver").select("sheet,ver"); if (r0.error) throw r0.error;
     const an = anTrang();
     return vers(r0.data).some(v => !an.includes(v.sheet) && (!DB.sheets[v.sheet] || DB.sheets[v.sheet].ver !== +v.ver));
   }
-  window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; DB.sheets = {}; DB.loaded = false; DB.ao = null; DB.chu = null; xoaCache(); await sb.auth.signOut(); }, db: DB, khoThu: () => AO() };
+  window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; HAM = null; CHUA_CAI = false; DB.sheets = {}; DB.loaded = false; DB.ao = null; DB.chu = null; xoaCache(); await sb.auth.signOut(); }, db: DB, khoThu: () => AO(), hanChe: async () => { if (!ME || Date.now() - meLuc > 60000) await loadMe(); return canHam() || !ME; },
+    /* phân quyền (sql/22): Quản lý xem danh sách quyền, đổi quyền, xem thử như tài khoản khác */
+    xemThu: () => (HAM && HAM.xemThu ? HAM.toi.ten : ""),
+    dsQuyen: async () => { const { data, error } = await sb.from("nguoi_dung").select("ten,vai_tro,quyen_qc,xem_cong_thuc,khong_xem_ton,theo_lenh").order("ten"); if (error) throw new Error(chuaCai(error) || /theo_lenh/.test(error.message) ? "CHUA_CAI" : error.message); return data || []; },
+    datQuyen: async (ten, q) => { const { data, error } = await sb.rpc("dat_quyen", { p_ten: ten, p_quyen: q }); if (error) throw new Error(chuaCai(error) ? "CHUA_CAI" : error.message); return data; } };
 })();

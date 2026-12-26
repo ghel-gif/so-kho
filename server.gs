@@ -174,6 +174,14 @@ function auth_(a, allowed) {
 function needCT_(me) { if (!me.ct) throw new Error('Tài khoản ' + me.ten + ' không được xem công thức, định mức.'); }
 const seeItem_ = (me, it) => me.ct || !me.nhom.length || me.nhom.indexOf(it.nhom) >= 0;
 function scopeOk_(me, it) { return [ROLES.QL, ROLES.KT].indexOf(me.vaiTro) >= 0 || !me.nhom.length || me.nhom.indexOf(it.nhom) >= 0; }
+/* ===== 27/12/2026 (anh Ghel) — PHÂN QUYỀN THEO LỆNH (sql/22_phan_quyen_theo_lenh.sql) =====
+   Tài khoản "chỉ thấy theo lệnh": me.pv = { lenh: {số lệnh}, sp: {sản phẩm}, ma: {vật tư}, gio } — các lệnh mình đang làm (đến khi hoàn thành + số giờ quy định).
+   Máy chủ chỉ gửi: phiếu kho của các lệnh đó + phiếu mình vừa lập; công thức / định mức / biên bản của các lệnh đó.
+   Vật tư thuộc lệnh: tồn đúng. Vật tư khác ("mù"): máy chủ gửi 1 dòng số dư mã "~…" = 9 tỷ nếu còn hàng (màn hình hiện "—"), không gửi nếu hết hàng;
+   xuất vật tư mù thì máy chủ tự kiểm lúc lưu ("Không đủ tồn"), không lộ số tồn. */
+const SO_DU_ = m => String(m.id || '').charAt(0) === '~';            /* dòng số dư do máy chủ thêm, không phải phiếu thật */
+const pvMu_ = (me, ma) => !!(me && me.pv) && !me.pv.ma[ma];           /* vật tư không thuộc lệnh đang làm → không được thấy số tồn */
+function needLenh_(me, so) { if (me && me.pv && !me.pv.lenh[so]) throw new Error('Lệnh ' + so + ' không thuộc việc đang giao cho ' + me.ten + ', hoặc đã hoàn thành quá ' + me.pv.gio + ' giờ. Cần xem lại thì nhờ Quản lý.'); }
 function needScope_(me, it) { if (!scopeOk_(me, it)) throw new Error(me.ten + ' không được thao tác nhóm "' + it.nhom + '" (' + it.ma + ').'); }
 
 /* ---------- cài đặt, nhật ký, QC ---------- */
@@ -316,7 +324,7 @@ function outWarn_(g, it, lo, kg, L, bal, ngay, noAcc) {
     if (x && x.hsd && dbOf_(it) !== 'xl') {
       const o = Object.values(L[it.ma] || {}).filter(y => y.lo !== lo && y.ton > 1e-6 && y.hsd && y.hsd >= ngay && y.hsd < x.hsd && (!y.qc || y.qc === 'Đạt'))
         .sort((p, q) => p.hsd.localeCompare(q.hsd))[0];
-      if (o) g.msg['f' + k] = ten + ' (HSD ' + dmy(x.hsd) + '): còn lô ' + (o.lo || '(chưa có lô)') + ' hết hạn sớm hơn (HSD ' + dmy(o.hsd) + ', tồn ' + f(o.ton) + ' kg), nên xuất lô đó trước.';
+      if (o) g.msg['f' + k] = ten + ' (HSD ' + dmy(x.hsd) + '): còn lô ' + (o.lo || '(chưa có lô)') + ' hết hạn sớm hơn (HSD ' + dmy(o.hsd) + (pvMu_(ME_, it.ma) ? '' : ', tồn ' + f(o.ton) + ' kg') + '), nên xuất lô đó trước.';
     }
   } else {
     const ton = bal[it.ma] ? bal[it.ma].ton : 0;
@@ -415,7 +423,7 @@ function moiNhap_(moves, me, items) {
 function getHistory(a, thang, ma) {
   const me = auth_(a);
   const vis = {}; if (!me.ct) items_().forEach(i => { if (seeItem_(me, i)) vis[i.ma] = 1; });
-  return moves_()
+  return moves_().filter(m => !SO_DU_(m))
     .filter(m => me.ct || (vis[m.ma] && !m.lenh))
     .filter(m => (!thang || m.ngay.indexOf(thang) === 0) && (!ma || m.ma === ma))
     .sort((x, y) => (y.ngay + y.id).localeCompare(x.ngay + x.id))
@@ -426,14 +434,16 @@ function getHistory(a, thang, ma) {
 function getItemLog(a, ma) {
   const me = auth_(a), it = items_().find(i => i.ma === ma);
   if (!it) throw new Error('Không có mã vật tư ' + ma);
-  let ton = it.dauKy;
-  const rows = moves_().filter(m => m.ma === ma).sort((x, y) => (x.ngay + x.id).localeCompare(y.ngay + y.id)).map(m => {
+  if (pvMu_(me, ma)) throw new Error('Thẻ kho ' + ma + ': tài khoản ' + me.ten + ' chỉ xem được vật tư thuộc lệnh đang làm.');
+  const duAn = moves_().filter(m => m.ma === ma && SO_DU_(m)).reduce((t, m) => t + (m.loai === 'Xuất' ? -m.kg : m.kg), 0); /* phần tồn nằm ở các phiếu máy chủ không gửi */
+  let ton = it.dauKy + duAn;
+  const rows = moves_().filter(m => m.ma === ma && !SO_DU_(m)).sort((x, y) => (x.ngay + x.id).localeCompare(y.ngay + y.id)).map(m => {
     if (!m.trangThai) ton += m.loai === 'Xuất' ? -m.kg : m.kg;
     return Object.assign(m, { tonSau: ton });
   });
   const hs = {};
   if (sheet_(SH.HS)) rows_(SH.HS).forEach(r => { if (str_(r[0]) !== ma) return; const lo = str_(r[1]); (hs[lo] = hs[lo] || []).push({ loai: str_(r[2]), ten: str_(r[3]), link: str_(r[4]), so: hsSo_(r) }); });
-  return { dauKy: it.dauKy, an: me.ct ? 0 : rows.filter(m => m.lenh && m.loai === 'Xuất').length, rows: rows.filter(m => me.ct || !(m.lenh && m.loai === 'Xuất')).reverse().slice(0, 500), hs };
+  return { dauKy: Math.round((it.dauKy + duAn) * 1e4) / 1e4, an: me.ct ? 0 : rows.filter(m => m.lenh && m.loai === 'Xuất').length, rows: rows.filter(m => me.ct || !(m.lenh && m.loai === 'Xuất')).reverse().slice(0, 500), hs };
 }
 
 /* ===== QC DUYỆT THEO PHIẾU NHẬP (dung môi, phụ gia – không theo lô) + ẢNH HÀNG / MARKING KHI NHẬP KHO ===== */
@@ -635,6 +645,7 @@ function saveMove(a, p) {
     const items = items_(), it = items.find(i => i.ma === p.ma);
     if (!it) throw new Error('Không tìm thấy mã vật tư ' + p.ma);
     needScope_(me, it);
+    if (p.loai === 'Kiểm kê' && pvMu_(me, it.ma)) throw new Error('Kiểm kê ' + it.ma + ': tài khoản ' + me.ten + ' chỉ kiểm kê được vật tư thuộc lệnh đang làm. Vật tư khác nhờ Quản lý.');
     checkLock_(p.ngay);
     const cfg = settings_(), mv = moves_(), L = lots_(items, mv, cfg);
     const lot = lotInfo_(it, p.loai, p, L, p.ngay);
@@ -837,7 +848,7 @@ function loDoi_(me, ma, lo, loMoi, quiet) {
       xlGuard_(it);
       const L = lots_(items_(), moves_());
       if (!L[ma] || !L[ma][lo]) { if (quiet) return null; throw new Error('Không tìm thấy lô ' + (lo || '(chưa có lô)') + ' của ' + ma + '.'); }
-      if (L[ma][loMoi]) throw new Error('Lô ' + loMoi + ' đã có trên sổ của ' + ma + ' (tồn ' + L[ma][loMoi].ton + ' kg) — không đổi được, tránh gộp nhầm 2 lô.');
+      if (L[ma][loMoi]) throw new Error('Lô ' + loMoi + ' đã có trên sổ của ' + ma + ' ' + (pvMu_(ME_, ma) ? '' : '(tồn ' + L[ma][loMoi].ton + ' kg) ') + '— không đổi được, tránh gộp nhầm 2 lô.');
       const sh = sheet_(SH.PH), last = sh.getLastRow(), R = last > 1 ? sh.getRange(2, 1, last - 1, 14).getValues() : [];
       R.forEach((r, i) => { if (str_(r[0]) && !str_(r[11]) && str_(r[4]) === ma && str_(r[13]) === lo) { sh.getRange(i + 2, 14).setValue(loMoi); out.n++; } });
       if (!out.n) throw new Error('Không thấy phiếu nào của ' + ma + ' lô ' + lo + '.');
@@ -1015,7 +1026,7 @@ function lxInfo_(o, sp) {
    Chỉ là nhãn theo dõi — không trừ kho, không khoá gì; trạng thái gốc của lệnh vẫn là Đang SX cho tới khi bấm Hoàn thành. Cột 18–19 trang LenhSX. */
 const LX_TD = ['Chờ xuất vật tư', 'Đang sản xuất', 'Tạm dừng'];
 function setOrderTienDo(a, so, td, lyDo) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needLenh_(me, String(so || '').trim());
   td = String(td || '').trim(); lyDo = String(lyDo || '').trim().slice(0, 200);
   if (LX_TD.indexOf(td) < 0) throw new Error('Trạng thái không hợp lệ.');
   if (td === 'Tạm dừng' && !lyDo) throw new Error('Ghi lý do tạm dừng (VD: chờ nguyên liệu, hỏng máy).');
@@ -1030,7 +1041,7 @@ function setOrderTienDo(a, so, td, lyDo) {
   } finally { lock.releaseLock(); }
 }
 function updateOrderInfo(a, so, o) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const row = orderRow_(so), od = orders_().find(x => x.so === so), items = items_(), lx = sheet_(SH.LX), doi = [];
@@ -1117,6 +1128,7 @@ function saveRecipe(a, maSP, lines) {
 
 function createOrder(a, o) {
   const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  if (me.pv) throw new Error('Lệnh phối trộn do Quản lý lập và giao. Tài khoản ' + me.ten + ' chỉ lập được lệnh đóng gói.');
   const so = String(o.so || '').trim(), sl = num_(o.slDuKien);
   if (!so) throw new Error('Nhập số lệnh.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.ngay || '')) throw new Error('Ngày ra lệnh không hợp lệ.');
@@ -1142,7 +1154,8 @@ function createOrder(a, o) {
 
 function getOrderMoves(a, so) {
   const me = auth_(a); if (!me.ct && !ldgMap_()[so]) needCT_(me); // tài khoản không xem công thức: chỉ xem phiếu của lệnh đóng gói
-  const all = moves_(), IM = {}, kt = khongTon_(); items_().forEach(i => IM[i.ma] = i);
+  if (me.pv && !me.pv.lenh[so]) { if (ldgMap_()[so]) return []; needLenh_(me, so); }
+  const all = moves_().filter(m => !SO_DU_(m)), IM = {}, kt = khongTon_(); items_().forEach(i => IM[i.ma] = i);
   const r4 = x => Math.round(x * 1e4) / 1e4, dl = m => m.loai === 'Xuất' ? -m.kg : m.kg;
   // tồn sau phiếu: mọi phiếu ngày trước + phiếu cùng ngày ghi trước (theo thứ tự dòng trong sổ)
   return all.map((m, i) => [m, i]).filter(([m]) => m.lenh === so && !m.trangThai).map(([x, ix]) => {
@@ -1153,7 +1166,7 @@ function getOrderMoves(a, so) {
 }
 
 function completeOrder(a, so, d) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.ngay || '')) throw new Error('Ngày hoàn thành không hợp lệ.');
   const slTT = num_(d.slThucTe);
   if (slTT <= 0) throw new Error('Nhập số lượng sản phẩm thực tế nhập kho.');
@@ -2170,7 +2183,7 @@ function tamHuy_(so, note) { const ph = sheet_(SH.PH), n = ph.getLastRow() - 1; 
 function tamSet_(so, sl) { const sh = ldgSheet_(), v = sh.getRange(1, 1, sh.getLastRow(), 3).getValues();
   for (let i = v.length - 1; i >= 1; i--) if (str_(v[i][0]) === so) { let p = {}; try { p = JSON.parse(str_(v[i][2]) || '{}'); } catch (e) {} if (sl > 0) p.tam = sl; else delete p.tam; sh.getRange(i + 1, 3).setValue(JSON.stringify(p)); return; } }
 function packNhapTam(a, so, sl) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   so = String(so || '').trim(); sl = Math.round(num_(sl) * 1000) / 1000;
   if (sl < 0) throw new Error('Số nhập tạm không được âm.');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -2190,7 +2203,7 @@ function packNhapTam(a, so, sl) {
 }
 
 function completePackOrder(a, so, d) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   if (!isYmd_(d.ngay)) throw new Error('Ngày hoàn thành không hợp lệ.');
   const dv = Math.round(num_(d.dv) * 1000) / 1000;
   if (!(dv > 0)) throw new Error('Nhập số lượng thành phẩm thực tế.');

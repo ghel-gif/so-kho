@@ -106,7 +106,7 @@ function webMaySave(a, list) {
 const BB_SH = 'BienBanSX', BB_HEAD = ['Số lệnh', 'Mẻ (JSON)', 'Kết luận', 'Ghi chú', 'Người cập nhật', 'Lúc cập nhật', 'Máy', 'Thời gian (JSON)', 'Số liệu hoàn thành tạm (JSON)'];
 const BB_KL = ['Đạt - Chuyển lưu kho BTP', 'Đạt - Chờ phối trộn', 'Phối lại', 'Chưa đạt - Chờ xử lý'];
 function webBBGet(a, so) {
-  needCT_(auth_(a));
+  { const me = auth_(a); needCT_(me); needLenh_(me, so); }
   const od = orders_().find(x => x.so === so); if (!od) throw new Error('Không tìm thấy lệnh ' + so);
   const IM = {}; items_().forEach(i => IM[i.ma] = i);
   const mv = moves_().filter(m => m.lenh === so && !m.trangThai);
@@ -123,7 +123,7 @@ function webBBGet(a, so) {
     bb: r && str_(r[4]) ? { me, ketLuan: str_(r[2]), ghiChu: str_(r[3]), nguoi: str_(r[4]), luc: khTs_(r[5]), may: str_(r[6]), tg: (() => { try { return JSON.parse(str_(r[7]) || 'null'); } catch (e) { return null; } })() } : null, ketLuan: BB_KL };
 }
 function webBBSave(a, so, d) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, so);
   if (!orders_().some(x => x.so === so)) throw new Error('Không tìm thấy lệnh ' + so);
   const hm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '';
   const mes = (d.me || []).map(m => ({ ngay: isYmd_(m.ngay) ? m.ngay : '', tu: hm(m.tu), den: hm(m.den), nguoi: String(m.nguoi || '').trim().slice(0, 120), kg: num_(m.kg) || 0 })).filter(m => m.ngay || m.nguoi || m.kg || m.tu).slice(0, 30);
@@ -138,7 +138,7 @@ function webBBSave(a, so, d) {
 /** Lưu tạm số liệu hoàn thành lệnh phối trộn (KL BTP thực tế, vật tư đã dùng từng lô, người SX, QC) — KHÔNG trừ kho, không nhập kho.
  *  Biên bản SX BM.06 dùng số này khi lệnh chưa có phiếu xuất; bấm Hoàn thành lệnh thì phần mềm mới ghi phiếu kho. */
 function webHtNhap(a, so, d) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, so);
   const od = orders_().find(x => x.so === so); if (!od) throw new Error('Không tìm thấy lệnh ' + so);
   if (od.trangThai !== 'Đang SX') throw new Error('Lệnh ' + so + ' không còn đang sản xuất.');
   d = d || {}; const n = v => { const x = num_(v); return x > 0 ? Math.round(x * 1000) / 1000 : 0; };
@@ -283,7 +283,7 @@ function webPLGet(a, so) {
   return d ? { d, nguoi: str_(r[2]), luc: khTs_(r[3]) } : null;
 }
 function webPLSave(a, so, d) {
-  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
+  const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   so = String(so || '').trim(); if (!orders_().some(x => x.so === so)) throw new Error('Không tìm thấy lệnh ' + so);
   d = d || {}; const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200), dk = {};
   Object.keys(d.dk || {}).slice(0, 80).forEach(k => { const v = d.dk[k]; dk[t(k, 120)] = (v === '' || v == null || !isFinite(+v)) ? '' : +v; });
