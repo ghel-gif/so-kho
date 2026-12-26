@@ -78,7 +78,7 @@
     });
     /* lệnh SX BTP đang mở thiếu nguyên liệu theo công thức */
     const remN = {}, lsxShort = [], water = it => /NUOC$/i.test(it.ma) || /^nước( |$)/i.test(String(it.ten || "").trim());
-    orders.filter(o => !isTP(o) && o.trangThai === "Đang SX" && CT[o.maSP]).sort(byDate).forEach(o => {
+    orders.filter(o => !isTP(o) && o.trangThai === "Đang SX" && CT[o.maSP] && !(o.lechOK && o.lechOK.kt) /* lệnh "Không trừ vật tư": không giữ vật tư, giống màn hình Phối trộn */).sort(byDate).forEach(o => {
       const need = {}; CT[o.maSP].forEach(l => { const it = IM[l.ma]; if (!it || water(it)) return; need[it.ma] = (need[it.ma] || 0) + l.dm * (+o.slDuKien || 0) * (it.heSo || 1); });
       const sh = []; Object.entries(need).forEach(([ma, k]) => { if (!(k > 0)) return; if (remN[ma] == null) remN[ma] = Math.max(0, (bal[ma] || {}).ton || 0); const t = Math.min(remN[ma], k); remN[ma] -= t; if (k - t > 0.0005) sh.push({ ma, short: r3(k - t) }); });
       if (sh.length && recent(o)) lsxShort.push({ so: o.so, nguoi: o.nguoiLap, sh });
