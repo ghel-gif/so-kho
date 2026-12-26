@@ -233,7 +233,7 @@ function items_() {
   const all = rows_(SH.VT).filter(r => str_(r[0])).map(r => ({
     ma: str_(r[0]), ten: str_(r[1]), nhom: str_(r[2]) || 'Khác', donVi: str_(r[3]) || 'kg',
     heSo: num_(r[4]) || 1, dauKy: num_(r[5]), toiThieu: num_(r[6]),
-    theoLo: str_(r[7]) === 'Có', hanThang: num_(r[8]), chuHang: str_(r[9]), hamLuong: str_(r[10]), kho: str_(r[11]), maAmis: str_(r[12])
+    theoLo: str_(r[7]) === 'Có', hanThang: num_(r[8]), chuHang: str_(r[9]), hamLuong: str_(r[10]), kho: str_(r[11]), maAmis: str_(r[12]), tyTrong: num_(r[13])
   }));
   return xlAn_() ? all.filter(i => dbOf_(i) !== 'xl') : all; /* Kho hàng xử lý: người khác không thấy mã, tồn, lô, phiếu */
 }
@@ -880,8 +880,10 @@ function saveItem(a, it, isNew) {
     const chu = String(it.chuHang || '').trim() === 'Asata' ? '' : String(it.chuHang || '').trim().slice(0, 60);
     const row = [ma, ten, NHOM.indexOf(it.nhom) >= 0 ? it.nhom : 'Khác', dv, heSo, num_(it.dauKy), num_(it.toiThieu),
       it.theoLo ? 'Có' : '', num_(it.hanThang) || '', chu, String(it.hamLuong || '').trim().slice(0, 200), String(it.kho || '').trim().slice(0, 80),
-      it.maAmis === undefined ? (idx >= 0 ? str_(rows_(SH.VT)[idx][12]) : '') : String(it.maAmis || '').trim().slice(0, 60)]; /* mã bên AMIS để đối chiếu (23/12/2026) */
+      it.maAmis === undefined ? (idx >= 0 ? str_(rows_(SH.VT)[idx][12]) : '') : String(it.maAmis || '').trim().slice(0, 60),
+      it.tyTrong === undefined ? (idx >= 0 ? rows_(SH.VT)[idx][13] || '' : '') : ttMa_(it.tyTrong)]; /* 13: mã bên AMIS (23/12/2026) · 14: tỷ trọng nguyên liệu lỏng để báo cáo kèm lít (26/12/2026) */
     if (!str_(sh.getRange(1, 13).getValue())) sh.getRange(1, 13).setValue('Mã AMIS').setFontWeight('bold');
+    if (!str_(sh.getRange(1, 14).getValue())) sh.getRange(1, 14).setValue('Tỷ trọng (g/ml)').setFontWeight('bold');
     if (!str_(sh.getRange(1, 12).getValue())) sh.getRange(1, 12).setValue('Kho').setFontWeight('bold');
     if (isNew) {
       if (idx >= 0) throw new Error('Mã ' + ma + ' đã tồn tại.');
@@ -890,13 +892,30 @@ function saveItem(a, it, isNew) {
     } else {
       if (idx < 0) throw new Error('Không tìm thấy mã ' + ma);
       const old = sh.getRange(idx + 2, 1, 1, row.length).getValues()[0];
-      const H = ['Mã', 'Tên', 'Nhóm', 'Đơn vị', 'Hệ số', 'Tồn đầu kỳ', 'Tối thiểu', 'Theo lô', 'Hạn (tháng)', 'Chủ hàng', 'Hàm lượng', 'Kho', 'Mã AMIS'];
+      const H = ['Mã', 'Tên', 'Nhóm', 'Đơn vị', 'Hệ số', 'Tồn đầu kỳ', 'Tối thiểu', 'Theo lô', 'Hạn (tháng)', 'Chủ hàng', 'Hàm lượng', 'Kho', 'Mã AMIS', 'Tỷ trọng (g/ml)'];
       if (lockEnd_() && String(old[5]) !== String(row[5])) throw new Error('Sổ đã khoá đến hết ' + lockMonth_() + ': không sửa tồn đầu kỳ được nữa. Dùng phiếu Kiểm kê để điều chỉnh.');
       const diff = row.map((v, k) => String(old[k]) === String(v) ? '' : H[k] + ': ' + str_(old[k]) + ' → ' + v).filter(String);
       sh.getRange(idx + 2, 1, 1, row.length).setValues([row]);
       if (diff.length) log_(me, 'Sửa vật tư', ma, diff.join(' · '));
     }
     return true;
+  } finally { lock.releaseLock(); }
+}
+
+/** Tỷ trọng ghi ở danh mục vật tư: trống hoặc 0,5–2,5 g/ml, 3 số lẻ. */
+function ttMa_(v) { const t = Math.round(num_(v) * 1000) / 1000; if (!t) return ''; if (t < 0.5 || t > 2.5) throw new Error('Tỷ trọng phải từ 0,5 đến 2,5 g/ml. Kiểm tra lại số đã ghi.'); return t; }
+/** Điền tỷ trọng cho nhiều mã nguyên liệu lỏng: ds = [[mã, tỷ trọng, nguồn], …]. Chỉ điền ô đang trống. */
+function setTyTrongMa(a, ds) {
+  const me = auth_(a, [ROLES.QL, ROLES.KT]);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = sheet_(SH.VT), R = rows_(SH.VT), at = {}; R.forEach((r, i) => { if (str_(r[0])) at[str_(r[0])] = i; });
+    const thieu = [], coSan = [], ok = [];
+    if (!str_(sh.getRange(1, 14).getValue())) sh.getRange(1, 14).setValue('Tỷ trọng (g/ml)').setFontWeight('bold');
+    (ds || []).forEach(([ma, tt, ng]) => { ma = String(ma || '').trim(); const t = ttMa_(tt), i = at[ma]; if (!t) return; if (i === undefined) { thieu.push(ma); return; } if (num_(R[i][13])) { coSan.push(ma); return; }
+      sh.getRange(i + 2, 14).setValue(t); ok.push(ma + ' ' + t.toFixed(3) + (ng ? ' (' + ng + ')' : '')); });
+    if (ok.length) log_(me, 'Điền tỷ trọng nguyên liệu', ok.length + ' mã', ok.join('; ').slice(0, 900));
+    return { n: ok.length, thieu, coSan };
   } finally { lock.releaseLock(); }
 }
 
