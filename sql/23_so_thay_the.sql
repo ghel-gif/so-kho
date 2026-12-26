@@ -2,8 +2,9 @@
 -- Chạy lại được, KHÔNG mất dữ liệu, không đổi số liệu kho.
 --
 -- Ý anh Ghel: tài khoản bị chặn xem tồn vẫn thấy mục Tồn kho có số như bình thường, nhưng KHÔNG phải số thật.
---   • Cột mới so_gia: bật kèm "không xem tồn" thì máy chủ gửi "tồn đầu kỳ × một hệ số cố định riêng từng mã" (0,55 – 1,50) thay cho số 0.
---     Không có phiếu nhập / xuất nào đi kèm → không suy ngược ra số thật. Mã không có tồn đầu kỳ thì hiện 0.
+--   • Cột mới so_gia: bật kèm "không xem tồn" thì máy chủ gửi "tồn đầu kỳ × một hệ số cố định riêng từng mã" (0,15 – 0,55 hoặc 1,8 – 4,0) thay cho số 0.
+--     Bán thành phẩm (không có tồn đầu kỳ): số bịa từ mã, không liên quan tồn thật.
+--     Không có phiếu nhập / xuất nào đi kèm → không suy ngược ra số thật. Thành phẩm, bao bì: hiện 0.
 --   • Quản lý bật / tắt trong Sổ Kho: Phân quyền → cột "Hiện số thay thế".
 begin;
 
@@ -11,7 +12,14 @@ alter table nguoi_dung add column if not exists so_gia boolean not null default 
 
 -- hệ số cố định của từng mã (cùng mã luôn ra cùng hệ số)
 create or replace function public.he_so_gia_(p_ma text) returns numeric language sql immutable as
-$$ select case when f between 0.92 and 1.08 then f + 0.17 else f end from (select 0.55 + (abs(hashtext(coalesce(p_ma, ''))) % 1000) / 1000.0 * 0.95 as f) z $$;
+$$ select case when h % 2 = 0 then 0.15 + ((h / 2) % 1000) / 1000.0 * 0.40      -- nửa số mã: chỉ còn 0,15 – 0,55 lần
+              else 1.80 + ((h / 2) % 1000) / 1000.0 * 2.20 end                  -- nửa còn lại: gấp 1,8 – 4,0 lần
+   from (select abs(hashtext(coalesce(p_ma, ''))) as h) z $$;
+
+-- bán thành phẩm không có tồn đầu kỳ: số bịa hoàn toàn từ mã (không dính gì tới tồn thật); khoảng 3/10 mã để 0
+create or replace function public.so_gia_btp_(p_ma text) returns numeric language sql immutable as
+$$ select case when h % 10 < 3 then 0 else round(20 + ((h / 10) % 2480) + ((h / 7) % 10) / 10.0, 1) end
+   from (select abs(hashtext('btp:' || coalesce(p_ma, ''))) as h) z $$;
 
 create or replace function public.xem_vattu_(p_che_ten boolean, p_gia boolean) returns jsonb
 language sql stable security definer set search_path = public as
@@ -19,13 +27,17 @@ $$
   select jsonb_build_object('n', coalesce(max(idx), 0) + 1, 'syn', 0, 'rows', coalesce(jsonb_agg(jsonb_build_array(idx,
     case when idx = 0 then data else (
       select case when jsonb_array_length(d1) > 5 then jsonb_set(d1, '{5}',
-               case when p_gia then to_jsonb(round(public.so_(data->>5) * public.he_so_gia_(data->>0), 1)) else '0'::jsonb end) else d1 end
+               case when not p_gia then '0'::jsonb
+                    when public.so_(data->>5) > 0 then to_jsonb(round(public.so_(data->>5) * public.he_so_gia_(data->>0), 1))
+                    when coalesce(data->>2, '') = 'Bán thành phẩm' then to_jsonb(public.so_gia_btp_(data->>0))
+                    else '0'::jsonb end) else d1 end
       from (select case when p_che_ten and coalesce(data->>2, '') in ('Nguyên liệu', 'Phụ gia / dung môi') and jsonb_array_length(data) > 1
                         then jsonb_set(data, '{1}', data->0) else data end as d1) z) end) order by idx), '[]'::jsonb))
   from sheet_rows where sheet = 'VatTu'
 $$;
 revoke all on function public.xem_vattu_(boolean, boolean) from public, anon, authenticated;
 revoke all on function public.he_so_gia_(text) from public, anon, authenticated;
+revoke all on function public.so_gia_btp_(text) from public, anon, authenticated;
 
 create or replace function public.doc_tat_ca(p_biet jsonb default '{}', p_nhe boolean default false, p_nhu text default null, p_thu jsonb default null) returns jsonb
 language plpgsql stable security definer set search_path = public as
