@@ -48,7 +48,7 @@
   const QS = new URLSearchParams(location.search || ""), XEM_NHU0 = (QS.get("xemnhu") || "").trim(), XEM_THU0 = (QS.get("thu") || "").trim();
   const laQL = () => !!ME && ME.vai_tro === "Quản lý";
   const xemNhu = () => laQL() && XEM_NHU0 && XEM_NHU0 !== ME.ten ? XEM_NHU0 : "";
-  const xemThu = () => { if (!xemNhu() || !XEM_THU0) return null; const o = {}; XEM_THU0.split(",").forEach(x => { const [k, v] = x.split(":"); if (["theo_lenh", "khong_xem_ton", "xem_cong_thuc"].includes(k)) o[k] = v === "1"; }); return o; };
+  const xemThu = () => { if (!xemNhu() || !XEM_THU0) return null; const o = {}; XEM_THU0.split(",").forEach(x => { const [k, v] = x.split(":"); if (["theo_lenh", "khong_xem_ton", "xem_cong_thuc", "so_gia"].includes(k)) o[k] = v === "1"; }); return o; };
   const canHam = () => !!ME && !CHUA_CAI && (!!xemNhu() || (!["Quản lý", "Hệ thống"].includes(ME.vai_tro) && (!!ME.theo_lenh || !!ME.khong_xem_ton || !ME.xem_cong_thuc)));
   const toi = () => HAM && HAM.toi ? Object.assign({}, ME, HAM.toi) : ME; /* người mà màn hình đang thể hiện (khi xem thử: tài khoản được xem thử) */
   const anTrang = () => HAM ? (HAM.an || []) : !ME || ["Quản lý", "Hệ thống"].includes(ME.vai_tro) ? [] : (ME.xem_cong_thuc ? [] : AN_CT).concat(ME.khong_xem_ton ? AN_TON : []);
@@ -202,7 +202,7 @@
     if (allowed && allowed.indexOf(role) < 0) throw new Error('Tài khoản "' + role + '" không có quyền làm việc này.');
     const nhom = String(U.pham_vi || "").split(",").map(x => x.trim()).filter(Boolean);
     const map = a => { const o = {}; (a || []).forEach(x => { o[x] = 1; }); return o; }, P = HAM && HAM.pv;
-    return { ten: U.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!U.quyen_qc, ct: role === ROLES.QL || !!U.xem_cong_thuc, khongTon: role !== ROLES.QL && !!U.khong_xem_ton,
+    return { ten: U.ten, vaiTro: role, nhom, qc: role === ROLES.QL || !!U.quyen_qc, ct: role === ROLES.QL || !!U.xem_cong_thuc, khongTon: role !== ROLES.QL && !!U.khong_xem_ton, soGia: role !== ROLES.QL && !!U.khong_xem_ton && !!U.so_gia && !U.theo_lenh,
       theoLenh: !!P, pv: P ? { lenh: map(P.lenh), sp: map(P.sp), ma: map(P.ma), gio: P.gio || 72 } : null, xemThu: HAM && HAM.xemThu ? ME.ten : "" };
   }
 
@@ -554,6 +554,8 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; HAM = null; CHUA_CAI = false; DB.sheets = {}; DB.loaded = false; DB.ao = null; DB.chu = null; xoaCache(); await sb.auth.signOut(); }, db: DB, khoThu: () => AO(), hanChe: async () => { if (!ME || Date.now() - meLuc > 60000) await loadMe(); return canHam() || !ME; },
     /* phân quyền (sql/22): Quản lý xem danh sách quyền, đổi quyền, xem thử như tài khoản khác */
     xemThu: () => (HAM && HAM.xemThu ? HAM.toi.ten : ""),
-    dsQuyen: async () => { const { data, error } = await sb.from("nguoi_dung").select("ten,vai_tro,quyen_qc,xem_cong_thuc,khong_xem_ton,theo_lenh").order("ten"); if (error) throw new Error(chuaCai(error) || /theo_lenh/.test(error.message) ? "CHUA_CAI" : error.message); return data || []; },
+    dsQuyen: async () => { const cot = "ten,vai_tro,quyen_qc,xem_cong_thuc,khong_xem_ton,theo_lenh"; let r = await sb.from("nguoi_dung").select(cot + ",so_gia").order("ten");
+      if (r.error && /so_gia/.test(r.error.message)) r = await sb.from("nguoi_dung").select(cot).order("ten"); /* chưa chạy file 23: chưa có cột so_gia */
+      if (r.error) throw new Error(chuaCai(r.error) || /theo_lenh/.test(r.error.message) ? "CHUA_CAI" : r.error.message); return r.data || []; },
     datQuyen: async (ten, q) => { const { data, error } = await sb.rpc("dat_quyen", { p_ten: ten, p_quyen: q }); if (error) throw new Error(chuaCai(error) ? "CHUA_CAI" : error.message); return data; } };
 })();
