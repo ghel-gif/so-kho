@@ -181,7 +181,7 @@ function scopeOk_(me, it) { return [ROLES.QL, ROLES.KT].indexOf(me.vaiTro) >= 0 
    xuất vật tư mù thì máy chủ tự kiểm lúc lưu ("Không đủ tồn"), không lộ số tồn. */
 const SO_DU_ = m => String(m.id || '').charAt(0) === '~';            /* dòng số dư do máy chủ thêm, không phải phiếu thật */
 const pvMu_ = (me, ma) => !!(me && me.pv) && !me.pv.ma[ma];           /* vật tư không thuộc lệnh đang làm → không được thấy số tồn */
-function needLenh_(me, so) { if (me && me.pv && !me.pv.lenh[so]) throw new Error('Lệnh ' + so + ' không thuộc việc đang giao cho ' + me.ten + ', hoặc đã hoàn thành quá ' + me.pv.gio + ' giờ. Cần xem lại thì nhờ Quản lý.'); }
+function needLenh_(me, so) { if (me && me.pv && !me.pv.lenh[so]) throw new Error('Không mở được lệnh ' + so + '. Liên hệ Quản lý.'); }
 function needScope_(me, it) { if (!scopeOk_(me, it)) throw new Error(me.ten + ' không được thao tác nhóm "' + it.nhom + '" (' + it.ma + ').'); }
 
 /* ---------- cài đặt, nhật ký, QC ---------- */
@@ -434,7 +434,7 @@ function getHistory(a, thang, ma) {
 function getItemLog(a, ma) {
   const me = auth_(a), it = items_().find(i => i.ma === ma);
   if (!it) throw new Error('Không có mã vật tư ' + ma);
-  if (pvMu_(me, ma)) throw new Error('Thẻ kho ' + ma + ': tài khoản ' + me.ten + ' chỉ xem được vật tư thuộc lệnh đang làm.');
+  if (pvMu_(me, ma)) throw new Error('Không mở được thẻ kho ' + ma + '. Liên hệ Quản lý.');
   const duAn = moves_().filter(m => m.ma === ma && SO_DU_(m)).reduce((t, m) => t + (m.loai === 'Xuất' ? -m.kg : m.kg), 0); /* phần tồn nằm ở các phiếu máy chủ không gửi */
   let ton = it.dauKy + duAn;
   const rows = moves_().filter(m => m.ma === ma && !SO_DU_(m)).sort((x, y) => (x.ngay + x.id).localeCompare(y.ngay + y.id)).map(m => {
@@ -645,7 +645,7 @@ function saveMove(a, p) {
     const items = items_(), it = items.find(i => i.ma === p.ma);
     if (!it) throw new Error('Không tìm thấy mã vật tư ' + p.ma);
     needScope_(me, it);
-    if (p.loai === 'Kiểm kê' && pvMu_(me, it.ma)) throw new Error('Kiểm kê ' + it.ma + ': tài khoản ' + me.ten + ' chỉ kiểm kê được vật tư thuộc lệnh đang làm. Vật tư khác nhờ Quản lý.');
+    if (p.loai === 'Kiểm kê' && pvMu_(me, it.ma)) throw new Error('Không lập được phiếu kiểm kê ' + it.ma + '. Liên hệ Quản lý.');
     checkLock_(p.ngay);
     const cfg = settings_(), mv = moves_(), L = lots_(items, mv, cfg);
     const lot = lotInfo_(it, p.loai, p, L, p.ngay);
@@ -1128,7 +1128,7 @@ function saveRecipe(a, maSP, lines) {
 
 function createOrder(a, o) {
   const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me);
-  if (me.pv) throw new Error('Lệnh phối trộn do Quản lý lập và giao. Tài khoản ' + me.ten + ' chỉ lập được lệnh đóng gói.');
+  if (me.pv) throw new Error('Lệnh phối trộn do Quản lý lập.');
   const so = String(o.so || '').trim(), sl = num_(o.slDuKien);
   if (!so) throw new Error('Nhập số lệnh.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.ngay || '')) throw new Error('Ngày ra lệnh không hợp lệ.');
