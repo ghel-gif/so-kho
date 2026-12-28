@@ -45,11 +45,11 @@
      mà gọi hàm doc_tat_ca() — máy chủ lọc theo quyền rồi mới gửi. HAM: thông tin máy chủ trả kèm (ai, trang nào ẩn, phạm vi lệnh).
      XEM_NHU: Quản lý xem thử đúng những gì một tài khoản khác thấy (?xemnhu=Tên) — chỉ xem, không ghi được. */
   let HAM = null, CHUA_CAI = false;
-  const QS = new URLSearchParams(location.search || ""), XEM_NHU0 = (QS.get("xemnhu") || "").trim(), XEM_THU0 = (QS.get("thu") || "").trim();
+  const QS = new URLSearchParams(location.search || ""), XEM_NHU0 = (QS.get("xemnhu") || "").trim(), XEM_THU0 = (QS.get("thu") || "").trim(), XEM_KHO0 = QS.get("kho");
   const laQL = () => !!ME && ME.vai_tro === "Quản lý";
   const xemNhu = () => laQL() && XEM_NHU0 && XEM_NHU0 !== ME.ten ? XEM_NHU0 : "";
-  const xemThu = () => { if (!xemNhu() || !XEM_THU0) return null; const o = {}; XEM_THU0.split(",").forEach(x => { const [k, v] = x.split(":"); if (["theo_lenh", "khong_xem_ton", "xem_cong_thuc", "so_gia"].includes(k)) o[k] = v === "1"; }); return o; };
-  const canHam = () => !!ME && !CHUA_CAI && (!!xemNhu() || (!["Quản lý", "Hệ thống"].includes(ME.vai_tro) && (!!ME.theo_lenh || !!ME.khong_xem_ton || !ME.xem_cong_thuc)));
+  const xemThu = () => { if (!xemNhu() || (!XEM_THU0 && XEM_KHO0 == null)) return null; const o = {}; XEM_THU0.split(",").forEach(x => { const [k, v] = x.split(":"); if (["theo_lenh", "khong_xem_ton", "xem_cong_thuc", "so_gia"].includes(k)) o[k] = v === "1"; }); if (XEM_KHO0 != null) o.kho_xem = XEM_KHO0.split("|").map(x => x.trim()).filter(Boolean); return o; };
+  const canHam = () => !!ME && !CHUA_CAI && (!!xemNhu() || (!["Quản lý", "Hệ thống"].includes(ME.vai_tro) && (!!ME.theo_lenh || !!ME.khong_xem_ton || !ME.xem_cong_thuc || (ME.kho_xem || []).length > 0)));
   const toi = () => HAM && HAM.toi ? Object.assign({}, ME, HAM.toi) : ME; /* người mà màn hình đang thể hiện (khi xem thử: tài khoản được xem thử) */
   const anTrang = () => HAM ? (HAM.an || []) : !ME || ["Quản lý", "Hệ thống"].includes(ME.vai_tro) ? [] : (ME.xem_cong_thuc ? [] : AN_CT).concat(ME.khong_xem_ton ? AN_TON : []);
   const chuaCai = e => /PGRST202|schema cache|Could not find the function|does not exist/i.test(String((e && e.message) || "") + " " + String((e && e.code) || ""));
@@ -554,8 +554,8 @@ function webPhieuNhap(a, id) { auth_(a); const m = moves_().find(x => x.id === S
   window.SOKHO_WEB = { doiMatKhau, dsKhoa, moKhoa, sync, peek, signOut: async () => { ME = null; HAM = null; CHUA_CAI = false; DB.sheets = {}; DB.loaded = false; DB.ao = null; DB.chu = null; xoaCache(); await sb.auth.signOut(); }, db: DB, khoThu: () => AO(), hanChe: async () => { if (!ME || Date.now() - meLuc > 60000) await loadMe(); return canHam() || !ME; },
     /* phân quyền (sql/22): Quản lý xem danh sách quyền, đổi quyền, xem thử như tài khoản khác */
     xemThu: () => (HAM && HAM.xemThu ? HAM.toi.ten : ""),
-    dsQuyen: async () => { const cot = "ten,vai_tro,quyen_qc,xem_cong_thuc,khong_xem_ton,theo_lenh"; let r = await sb.from("nguoi_dung").select(cot + ",so_gia").order("ten");
-      if (r.error && /so_gia/.test(r.error.message)) r = await sb.from("nguoi_dung").select(cot).order("ten"); /* chưa chạy file 23: chưa có cột so_gia */
+    dsQuyen: async () => { const cot = "ten,vai_tro,quyen_qc,xem_cong_thuc,khong_xem_ton,theo_lenh"; let r = null;
+      for (const them of [",so_gia,kho_xem", ",so_gia", ""]) { r = await sb.from("nguoi_dung").select(cot + them).order("ten"); if (!r.error || !/so_gia|kho_xem/.test(r.error.message)) break; } /* chưa chạy file 23 / 24: chưa có cột */
       if (r.error) throw new Error(chuaCai(r.error) || /theo_lenh/.test(r.error.message) ? "CHUA_CAI" : r.error.message); return r.data || []; },
     datQuyen: async (ten, q) => { const { data, error } = await sb.rpc("dat_quyen", { p_ten: ten, p_quyen: q }); if (error) throw new Error(chuaCai(error) ? "CHUA_CAI" : error.message); return data; } };
 })();
