@@ -4,7 +4,7 @@
 -- Ý anh Ghel: tài khoản được xem "Số thật" có thể chỉ được xem MỘT SỐ KHO (cột Kho của danh mục vật tư).
 --   • Cột mới kho_xem (danh sách tên kho; để trống = xem tất cả kho). Chỉ có tác dụng với tài khoản xem Số thật.
 --   • Vật tư thuộc kho không được xem: máy chủ không gửi phiếu nhập / xuất của mã đó, tồn hiện dấu —; không lập được phiếu cho mã đó.
---   • Vật tư chưa ghi cột Kho được xếp vào kho tên "(chưa ghi kho) <nhóm>".
+--   • Vật tư chưa ghi cột Kho: mặc định là kho của Asata theo nhóm (BTP → "Kho bán thành phẩm", nguyên liệu → "Kho nguyên liệu tech"…), như phiếu chuyển kho.
 --   • Sửa kèm: tài khoản "xem số thật nhưng không xem công thức" trước đây bị thiếu tồn đầu kỳ trong số tồn — nay tính đủ.
 --   • Quản lý chọn kho trong Sổ Kho: Phân quyền → cột Kho.
 begin;
@@ -12,7 +12,9 @@ begin;
 alter table nguoi_dung add column if not exists kho_xem text[];
 
 create or replace function public.kho_cua_(d jsonb) returns text language sql immutable as
-$$ select coalesce(nullif(btrim(coalesce(d->>11, '')), ''), '(chưa ghi kho) ' || coalesce(d->>2, '')) $$;
+$$ select coalesce(nullif(btrim(coalesce(d->>11, '')), ''),
+     case coalesce(d->>2, '') when 'Phụ gia / dung môi' then 'Kho nguyên liệu - dung môi nhũ' when 'Phân bón' then 'Kho phân bón' when 'Nguyên liệu' then 'Kho nguyên liệu tech'
+       when 'Bán thành phẩm' then 'Kho bán thành phẩm' when 'Bao bì' then 'Kho bao bì' when 'Thành phẩm' then 'Kho thành phẩm' else '(chưa ghi kho)' end) $$;
 
 -- các mã KHÔNG thuộc danh sách kho được xem
 create or replace function public.ma_ngoai_kho_(p_kho text[]) returns text[]
