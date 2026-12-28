@@ -1008,12 +1008,23 @@ function webDsNsx(a, ds) {
   CD_C = null; log_(me, 'Sửa danh sách người sản xuất', '', L.join(', '));
   return L;
 }
+/** Gợi ý ô Khách hàng (28/12/2026, anh Ghel: "để sẵn nhiều tên quá"): mỗi công ty chỉ 1 dòng — gộp các kiểu viết khác nhau của cùng một tên
+ *  (chữ hoa / thường, "TM DV" / "TM & DV", tên tắt "Hitaka", phần ghi chú trong ngoặc); công ty hay dùng xếp trước. */
+function khGon_(a) {
+  const fold = t => String(t || '').replace(/\(.*$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/&|\bva\b/g, ' ').replace(/\bcty\b/g, 'cong ty').replace(/[^a-z0-9]+/g, ' ').trim();
+  const full = {}; Object.keys(CHU_DAY).forEach(k => { full[fold(k)] = CHU_DAY[k]; full[fold(CHU_DAY[k])] = CHU_DAY[k]; });
+  const G = {}, order = [];
+  a.forEach(x => { x = String(x || '').trim(); if (!x) return; let k = fold(x); if (!k) return; if (full[k]) k = fold(full[k]);
+    if (!G[k]) { G[k] = { n: 0, v: {} }; order.push(k); } G[k].n++; G[k].v[x] = (G[k].v[x] || 0) + 1; });
+  const hoa = t => t === t.toUpperCase();
+  return order.sort((p, q) => G[q].n - G[p].n).map(k => full[k] || Object.keys(G[k].v).filter(t => t.indexOf('(') < 0).sort((p, q) => (hoa(p) - hoa(q)) || G[k].v[q] - G[k].v[p])[0] || Object.keys(G[k].v)[0].replace(/\s*\(.*$/, ''));
+}
 function lxGoiY_(lenh) {
   const uq = a => [...new Set(a.map(x => String(x || '').trim()).filter(String))];
   const ds = k => str_(settings_raw_(k)).split(',').map(x => x.trim()).filter(String);
   const nsx = ds('Danh sách người sản xuất'), qc = ds('Danh sách QC theo dõi SX');
   const dg = ds('Danh sách nhân viên đóng gói'), lab = ds('Danh sách nhân viên Lab');
-  return { dg: uq(dg), lab: uq(lab.concat(qc)), kh: uq(lenh.map(o => o.khachHang).concat(['Công ty CP BVTV Asata Hoa Kỳ'])),
+  return { dg: uq(dg), lab: uq(lab.concat(qc)), kh: khGon_(lenh.map(o => o.khachHang).concat(['Công ty CP BVTV Asata Hoa Kỳ'])),
     nsx: nsx.length ? uq(nsx) : uq(lenh.map(o => o.nguoiSX)),
     qc: qc.length ? uq(qc) : uq(lenh.map(o => o.qcSX).concat(ndRows_().filter(r => str_(r[2]) === ROLES.QL || str_(r[4]) === 'Có').map(r => str_(r[0])))) };
 }
