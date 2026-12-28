@@ -514,7 +514,7 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
   else L=ct.map(l=>{const it=itemBy(l.ma),od=(S.odLines||[]).find(x=>x.ma===l.ma);return {ma:l.ma,it,lo:it.theoLo?(od&&od.lo)||"":"",lt:l.dm*(+o.slDuKien||0)*(it.heSo||1),tt:"",dk:S.bal[l.ma]?S.bal[l.ma].ton:null}});
   if(!L.length){toast("Sản phẩm chưa có công thức phối trộn — khai công thức rồi in lệnh.");return}
   /* 28/12/2026 (anh Ghel): định mức từ 1 kg trở lên làm tròn 1 số lẻ (dưới 1 kg giữ số lẻ nhỏ); tổng cộng = cộng các dòng đã làm tròn, như file Excel */
-  const tron=typeof dmTron==="function"?dmTron:(n=>n);L.forEach(x=>{x.lt=tron(+x.lt||0)});
+  const chia=typeof dmChia==="function"?dmChia:(V=>V.map(v=>Math.round(v*10)/10));chia(L.map(x=>+x.lt||0)).forEach((v,i)=>{L[i].lt=v}); /* làm tròn 1 số lẻ, tổng giữ đúng — theo thứ tự công thức, giống màn hình lệnh */
   const tong=Math.round(L.reduce((a,x)=>a+(+x.lt||0),0)*1000)/1000,lit=liq?tong/(+o.tyTrong):0;
   const lotTxt=x=>{if(!x.lo)return"";const l=(S.lots[x.ma]||[]).find(y=>y.lo===x.lo);return `${l&&l.nsx?"<br>NSX: "+dmy(l.nsx):""}<br>SL: ${esc(x.lo)}`};
   const K="bm02:"+o.maSP;let mem={};try{mem=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){}
@@ -530,7 +530,7 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
   w.innerHTML=`<div class="cfm-box kh-dlg"><h2>In định mức phối liệu — BM.02-QC-QT.03</h2>
    <p class="note">Lệnh <b>${esc(o.so)}</b> · ${esc(sp.ten)} · ${f2(tong)} kg${liq?" ≈ "+f1(lit)+" lít":""}. Nguyên liệu và khối lượng lấy từ ${mv.length?"phiếu xuất của lệnh":"công thức × khối lượng dự kiến"}; phần dưới đây ghi thêm cho bản in.</p>
    <div class="two"><label>Khách hàng<input data-opt id="plKH" value="${esc((SD&&SD.kh)||o.khachHang||"Công ty CP BVTV Asata Hoa Kỳ")}"></label><label>Hàm lượng đăng ký<input data-opt id="plHL" value="${esc((SD&&SD.hl)||sp.hamLuong||(typeof hlGoiY==="function"?hlGoiY(sp):"")||"")}"></label></div>
-   <div class="two"><label>Số lô SX in trên phiếu<input data-opt id="plLo" value="${esc((SD&&SD.lo)||(typeof gcLo==="function"&&gcLo(o))||o.so)}"></label><label hidden>NSX<input type="date" data-opt id="plNsx" value="${esc((SD&&SD.nsx)||(typeof gcNsx==="function"&&gcNsx(o))||o.ngay||"")}"></label></div>
+   <div class="two"><label>Số lô SX in trên phiếu<input data-opt id="plLo" value="${esc((SD&&SD.lo)||(typeof gcLo==="function"&&gcLo(o))||o.so)}"></label><label${laWP?" hidden":""}>NSX<input type="date" data-opt id="plNsx" value="${esc((SD&&SD.nsx)||(typeof gcNsx==="function"&&gcNsx(o))||o.ngay||"")}"></label></div>
    <div class="dgx" style="margin:8px 0"><table style="table-layout:fixed;width:100%"><thead><tr><th style="width:52px">Thứ tự in</th><th>Nguyên liệu</th><th style="width:74px;text-align:right">KL SX (kg)</th><th style="width:104px">KL ĐK — PM (kg)</th><th style="width:56px">Thứ tự nạp</th></tr></thead><tbody>${L.map((x,i)=>`<tr><td><input data-tt="${i}" type="number" min="1" max="99" step="1" inputmode="numeric" value="${i+1}" style="width:100%;box-sizing:border-box;text-align:center" data-opt></td><td><b>${esc(x.ma)}</b> · ${esc(x.it.ten)}${x.lo?` <small>· lô ${esc(x.lo)}</small>`:""}</td><td style="text-align:right">${f2(x.lt)}</td><td><input data-dk="${i}" inputmode="decimal" value="${x.dk===null?"":f2(x.dk)}" style="width:100%;min-width:0;box-sizing:border-box;text-align:right" placeholder="ghi tay" data-opt></td><td><input data-nap="${i}" type="number" min="1" max="99" step="1" inputmode="numeric" value="${napI[i]}" style="width:100%;box-sizing:border-box;text-align:center" data-opt></td></tr>`).join("")}</tbody></table></div>
    <p class="note" style="margin:-2px 0 8px"><b>Thứ tự in</b>: thứ tự dòng ở bảng xuất vật tư (phần kế toán kho). <b>Thứ tự nạp</b>: thứ tự đổ liệu ở phần hướng dẫn cho xưởng.</p>
    <p class="note" style="margin:-2px 0 8px">Cột <b>KL ĐK — PM</b> lấy sẵn tồn theo phần mềm, sửa được; số nhập ở đây chỉ dùng cho bản in (bấm Lưu để giữ lại cho lần mở sau), không đổi tồn kho. Nhập số không tách hàng nghìn, dấu phẩy cho số lẻ (VD 4481,08).</p>
@@ -556,32 +556,33 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
     w.querySelectorAll("[data-dk]").forEach(x=>{const v=x.value.trim().replace(/\s/g,""),n=v===""?null:+(/,/.test(v)?v.replace(/\./g,"").replace(",","."):v);L[+x.dataset.dk].dk=n===null||!isFinite(n)?null:n});
     const g=id=>w.querySelector("#"+id).value.trim(),b1=g("plB1"),buoc=g("plBuoc").split(/\n+/).map(x=>x.trim()).filter(Boolean);
     try{localStorage.setItem(K,JSON.stringify({b1,buoc:buoc.join("\n")}))}catch(e){}
-    const HD=`<table class="h2"><tr><td class="lg"><img src="${LOGO()}"></td><td class="tt">ĐỊNH MỨC PHỐI LIỆU - PHIẾU HƯỚNG DẪN PHỐI LIỆU</td><td class="mt">Mã số: BM.02-QC-QT.03<br>Phiên bản: 02<br>Ngày hiệu lực: 02/01/2026</td></tr></table>`;
-    /* độ rộng 10 cột A–J đo từ file Excel mẫu BM.02 (28/12/2026) — mọi bảng trên phiếu dùng chung để các đường kẻ thẳng hàng như Excel */
-    const COL='<colgroup><col style="width:3.7%"><col style="width:14.9%"><col style="width:17.2%"><col style="width:7.3%"><col style="width:8.8%"><col style="width:8.8%"><col style="width:8.4%"><col style="width:10.9%"><col style="width:10.6%"><col style="width:9.4%"></colgroup>';
+    const HD=`<table class="h2"><tr><td class="lg"><img src="${LOGO()}"></td><td class="tt">${laWP?"ĐỊNH MỨC PHỐI LIỆU - PHIẾU HƯỚNG DẪN PHỐI LIỆU":"ĐỊNH MỨC PHỐI LIỆU<br>PHIẾU HƯỚNG DẪN PHỐI LIỆU"}</td><td class="mt">Mã số: BM.02-QC-QT.03<br>Phiên bản: 02<br>Ngày hiệu lực: 02/01/2026</td></tr></table>`;
+    /* 28/12/2026 (anh Ghel): BM.02 lập theo DẠNG sản phẩm. Mẫu mới (file Excel BE-AMUSA) chỉ dành cho hàng WP: độ rộng 10 cột A–J đo từ file Excel, mọi bảng dùng chung.
+       Các dạng khác (SC, EC, SL, WG, GR…) giữ nguyên mẫu cũ cho tới khi có mẫu riêng. */
+    const COL=laWP?'<colgroup><col style="width:3.7%"><col style="width:14.9%"><col style="width:17.2%"><col style="width:7.3%"><col style="width:8.8%"><col style="width:8.8%"><col style="width:8.4%"><col style="width:10.9%"><col style="width:10.6%"><col style="width:9.4%"></colgroup>':'<colgroup><col style="width:5%"><col style="width:12.3%"><col style="width:18.4%"><col style="width:8.9%"><col style="width:8.5%"><col style="width:9.7%"><col style="width:8.9%"><col style="width:8.4%"><col style="width:11.1%"><col style="width:8.8%"></colgroup>',COL_NL=laWP?COL:'<colgroup><col style="width:4.5%"><col style="width:12.5%"><col style="width:27%"><col style="width:8.6%"><col style="width:8%"><col style="width:8.6%"><col style="width:7.4%"><col style="width:7.4%"><col style="width:8%"><col style="width:8%"></colgroup>';
     const pct=p=>p>0&&p<0.01?p.toFixed(3).replace(".",","):p2(p),chinh=Math.max.apply(null,L.map(x=>+x.lt||0));
     /* số mẻ; Bảng A; hàm lượng hoạt chất = %w/w × độ tinh khiết ghi trong tên nguyên liệu (VD "95%") × 10 → g/kg; hàng lỏng × tỷ trọng → g/l */
     const soMe=Math.min(20,Math.max(1,Math.round(+g("plMe"))||1)),bv=docBA(),BA=w.querySelector("#plCoBA").checked?{ten:PL_BA.ten,tg:PL_BA.tg.map(n=>[n,bv[n]||""]),may:PL_BA.may.map(n=>[n,bv[n]||""])}:null;
-    const LN=thuTu("data-nap");L=thuTu("data-tt");
+    const LN=thuTu("data-nap"),ME={};chia(L.map(x=>x.lt/soMe)).forEach((v,i)=>{ME[dkK(L[i])]=v});const tron=x=>ME[dkK(x)],tongMe=Math.round(L.reduce((a,x)=>a+ME[dkK(x)],0)*1000)/1000;L=thuTu("data-tt"); /* khối lượng 1 mẻ: cũng làm tròn 1 số lẻ, tổng 1 mẻ giữ đúng */
     const hlOf=x=>{if(!tong||!x.it||x.it.nhom!=="Nguyên liệu")return"";const m=String(x.it.ten||"").match(/(\d+(?:[.,]\d+)?)\s*%/);if(!m)return"";const v=(+x.lt/tong*100)*(+m[1].replace(",","."))/100*10*(liq?+o.tyTrong:1);return isFinite(v)&&v>0?f1(v):""};
     const KN0={"Nguyên liệu":"Kho nguyên liệu tech"},khoTxt=x=>{if(!x.it)return"";if(x.it.chuHang&&x.it.chuHang!=="Asata")return `<br><span class="kh0">(Kho ${esc(x.it.chuHang)})</span>`;if(x.it.nhom!=="Nguyên liệu")return"";const kh=String(x.it.kho||KN0[x.it.nhom]||"").trim();return kh?`<br><span class="kh0">(${esc(kh)})</span>`:""};
     const hc=x=>x.it&&x.it.nhom==="Nguyên liệu",lot2=x=>x.it&&x.it.theoLo?`<br>Lot: ${esc(x.lo||"")}`:"";
     /* mẫu mới của anh Ghel (file lệnh BE-AMUSA 28/12/2026): số lô ghi dưới mã ("Lot: …"), dòng hoạt chất in đậm, không còn bảng "Thông tin date" */
-    const nl=L.map((x,i)=>{const B=hc(x)?' class="bb"':"";return `<tr${B}><td class="c">${i+1}</td><td class="ma">${esc(x.ma)}${lot2(x)}</td><td class="ten"><span class="tn">${esc(x.it.ten)}</span>${khoTxt(x)}</td><td class="r">${f2(x.lt)}</td><td class="r">${f2(x.tt)}</td><td class="r">${x.dk===null?"":f1(x.dk)}</td><td></td><td></td><td class="r">${tong?pct(x.lt/tong*100):""}</td><td class="r">${hlOf(x)}</td></tr>`}).join("");
-    const sx=LN.map((x,i)=>`<tr${hc(x)?' class="bb"':""}><td class="c">2.${i+1}</td><td colspan="4" class="ten">${esc(x.it.ten)}${khoTxt(x)}</td><td colspan="2" class="r">${f2(tron(x.lt/soMe))}</td><td colspan="2"></td><td></td></tr>`).join("")+buoc.map((t,i)=>`<tr><td class="c">2.${L.length+i+1}</td><td colspan="8" class="c"><i>${esc(t).replace(/(Bảng A)/g,"<b>$1</b>")}</i></td><td></td></tr>`).join("");
-    const CP=BA||L.length>=8?" cp":"",tenIn=String(sp.ten||"").replace(/^BTP\s+/i,"");
+    const nl=laWP?L.map((x,i)=>{const B=hc(x)?' class="bb"':"";return `<tr${B}><td class="c">${i+1}</td><td class="ma">${esc(x.ma)}${lot2(x)}</td><td class="ten"><span class="tn">${esc(x.it.ten)}</span>${khoTxt(x)}</td><td class="r">${f2(x.lt)}</td><td class="r">${f2(x.tt)}</td><td class="r">${x.dk===null?"":f1(x.dk)}</td><td></td><td></td><td class="r">${tong?pct(x.lt/tong*100):""}</td><td class="r">${hlOf(x)}</td></tr>`}).join(""):L.map((x,i)=>{const B="";return `<tr${B}><td class="c">${i+1}</td><td class="ma">${esc(x.ma)}</td><td class="ten"><span class="tn">${esc(x.it.ten)}</span>${lotTxt(x)}</td><td class="r">${f2(x.lt)}</td><td class="r">${f2(x.tt)}</td><td class="r">${x.dk===null?"":f2(x.dk)}</td><td></td><td></td><td class="r">${tong?pct(x.lt/tong*100):""}</td><td></td></tr>`}).join("");
+    const sx=laWP?LN.map((x,i)=>`<tr${hc(x)?' class="bb"':""}><td class="c">2.${i+1}</td><td colspan="4" class="ten">${esc(x.it.ten)}${khoTxt(x)}</td><td colspan="2" class="r">${f2(tron(x))}</td><td colspan="2"></td><td></td></tr>`).join("")+buoc.map((t,i)=>`<tr><td class="c">2.${L.length+i+1}</td><td colspan="8" class="c"><i>${esc(t).replace(/(Bảng A)/g,"<b>$1</b>")}</i></td><td></td></tr>`).join(""):LN.map((x,i)=>`<tr><td class="c">2.${i+1}</td><td colspan="4" class="ten"><b>${esc(x.it.ten)}${lotTxt(x)}</b></td><td colspan="2" class="r"><b>${f2(tron(x))}</b></td><td colspan="2"></td><td></td></tr>`).join("")+buoc.map((t,i)=>`<tr><td class="c">2.${L.length+i+1}</td><td colspan="8"><i>${esc(t)}</i></td><td></td></tr>`).join("");
+    const CP=laWP?" wp cp":"",tenIn=String(sp.ten||"").replace(/^BTP\s+/i,"");
     const html=`<style>
 .p2{font:13pt/1.25 "Times New Roman",Times,serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 /* lề trên 1,8 cm: trang in đã có lề 10 mm → thêm 8 mm ở đầu mỗi trang */
 .p2{padding-top:8mm;box-sizing:border-box}.p2 table{width:calc(100% - 2px);border-collapse:collapse;table-layout:fixed}.p2 td,.p2 th{border:1px solid #000;padding:3px 3px;vertical-align:middle;color:#000;overflow-wrap:break-word}
-.p2 .h2{margin-bottom:2mm}.p2 .h2 td{padding:2mm 3mm}.p2 .h2 .lg{width:18.6%;text-align:center;padding:1.5mm}.p2 .h2 .lg img{height:19mm;max-width:100%;object-fit:contain;display:block;margin:0 auto}
-.p2 .h2 .tt{text-align:center;font-size:11.5pt;font-weight:700;line-height:1.4;white-space:nowrap;padding:2mm 0}.p2 .h2 .mt{width:20%;font-size:9.5pt;line-height:1.7;white-space:nowrap;padding:1mm 1.5mm}
+.p2 .h2{margin-bottom:2mm}.p2 .h2 td{padding:2mm 3mm}.p2 .h2 .lg{width:17%;text-align:center;padding:1.5mm}.p2 .h2 .lg img{height:19mm;max-width:100%;object-fit:contain;display:block;margin:0 auto}
+.p2 .h2 .tt{text-align:center;font-size:15pt;font-weight:700;line-height:1.4;white-space:nowrap}.p2.wp .h2 .lg{width:18.6%}.p2.wp .h2 .tt{font-size:11.5pt;padding:2mm 0}.p2 .h2 .mt{width:25%;font-size:11.5pt;line-height:1.6;white-space:nowrap}.p2.wp .h2 .mt{width:20%;font-size:9.5pt;line-height:1.7;padding:1mm 1.5mm}
 .p2 .st{margin:0;padding:1px 2px;font-size:13pt}.p2 .g{background:#f2f2f2}.p2 .c{text-align:center}.p2 .r{text-align:right;white-space:nowrap}.p2 th{background:#fff;text-align:center;font-weight:700}
 .p2 .i1 td{text-align:center}.p2 .i1 .lb{font-weight:700}.p2 .i1 .kh{font-size:14pt;font-weight:700}.p2 .i1 .sp{font-size:19pt;font-weight:700;padding:4px 3px}.p2 .i1 .hl{font-style:italic}
 .p2 .i2 td{text-align:center;font-weight:700}
-.p2 .nlt{margin-top:5mm}.p2 .nlt th{height:8.5mm}.p2 .nlt td{height:13mm}.p2 .nlt .ma{font-size:11.5pt;padding:3px 2px;text-align:left;line-height:1.2;overflow-wrap:anywhere}.p2 .nlt .ten{text-align:left;font-size:11.5pt;line-height:1.2;overflow-wrap:break-word;word-break:normal;hyphens:none}.p2 .nlt th{font-size:11.5pt;padding:2px 1px}.p2 .nlt .r{font-size:12pt}.p2 .nlt tr.bb td{font-weight:700}.p2 .nlt tr.bb .ten{font-weight:400}.p2 .nlt tr.bb .tn{font-weight:700}
+.p2 .nlt{margin-top:5mm}.p2 .nlt th{height:8.5mm}.p2 .nlt td{height:13mm}.p2 .nlt .ma{font-size:9.5pt;padding:3px 1px;text-align:center;overflow-wrap:anywhere}.p2.wp .nlt .ma{font-size:11.5pt;padding:3px 2px;text-align:left;line-height:1.2}.p2.wp .nlt .ten{font-size:11.5pt}.p2 .nlt .ten{text-align:left;font-size:12pt;line-height:1.2;overflow-wrap:break-word;word-break:normal;hyphens:none}.p2 .nlt th{font-size:12pt;padding:2px 1px}.p2.wp .nlt th{font-size:11.5pt}.p2 .nlt .r{font-size:12pt}.p2 .nlt tr.bb td{font-weight:700}.p2 .nlt tr.bb .ten{font-weight:400}.p2 .nlt tr.bb .tn{font-weight:700}
 .p2 .nlt .tg td{height:12mm;font-weight:700}.p2 .nlt .tl td{height:12mm;font-weight:700}.p2 .nlt .nb{border:0}
-.p2 .sxt th{height:11mm}.p2 .sxt td{height:8.2mm}.p2 .sxt .ten{text-align:left;overflow-wrap:break-word;word-break:normal}.p2 .sxt td:first-child:not([colspan]),.p2 .sxt th:first-child{padding:0;text-align:center;white-space:nowrap;font-size:11.5pt}.p2 .sxt tr.bb td{font-weight:700}.p2 .kh0{font-weight:400}
+.p2 .sxt th{height:11mm}.p2 .sxt td{height:8.2mm}.p2 .sxt .ten{text-align:left;overflow-wrap:break-word;word-break:normal}.p2.wp .sxt td:first-child:not([colspan]),.p2.wp .sxt th:first-child{padding:0;text-align:center;white-space:nowrap;font-size:11.5pt}.p2 .sxt tr.bb td{font-weight:700}.p2 .kh0{font-weight:400}
 .p2 .kq2{margin-top:4mm;display:flex;justify-content:space-between;align-items:flex-start}.p2 .kq2 td,.p2 .kq2 th{height:8.2mm}
 .p2 .sg2{margin-top:1mm}.p2 .sg2 td{border:0;text-align:center;height:8mm;white-space:nowrap}.p2 .sg2 .dl td{height:13mm;vertical-align:bottom;text-align:left}
 .p2 .bga{margin-top:3mm;break-inside:avoid;page-break-inside:avoid}.p2 .bga td,.p2 .bga th{height:7mm;font-size:12pt}.p2 .bga th{font-weight:700}.p2 .bga .nb{border:0}.p2 .bga .dung{padding:0}.p2 .bga .dung span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:11pt}.p2 tr{break-inside:avoid;page-break-inside:avoid}
@@ -598,12 +599,12 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
       <tr><td>4</td><td colspan="2">Yêu cầu SX</td><td colspan="2" style="border-right:0">${liq?f1(lit):f2(tong)}</td><td colspan="5" style="border-left:0;text-align:left">${liq?"lít":"kg"}</td></tr></table>
      <p class="st"><b>II. Phần dành cho Bộ phận Kế toán kho:</b> (Xuất vật tư, nguyên liệu)</p>
      <table class="i2">${COL}
-      <tr><td colspan="3" class="g">Số lô SX</td><td colspan="3">${esc(g("plLo")||o.so)}</td><td colspan="2" class="g">Ngày ra lệnh</td><td colspan="2">${dmy(o.ngay)}</td></tr>
-      <tr><td colspan="3" class="g">${liq?"Số lượng (lít)":"Số lượng (kg)"}</td><td colspan="3">${liq?f1(lit):f2(tong)}</td>${liq?`<td colspan="2" class="g">Tỷ trọng</td><td colspan="2">${(+o.tyTrong).toFixed(3).replace(".",",")}</td>`:'<td colspan="2"></td><td colspan="2"></td>'}</tr></table>
-     <table class="nlt">${COL}
-      <tr><th rowspan="2">Stt</th><th rowspan="2">Mã nguyên liệu</th><th rowspan="2">Tên nguyên liệu</th><th colspan="2">KL SX (kg)</th><th colspan="2">KL ĐK (kg)</th><th rowspan="2">KL CK<br>(kg)</th><th rowspan="2">%w/w</th><th rowspan="2">Hàm lượng<br>(${liq?"g/l":"g/kg"})</th></tr>
+      <tr><td colspan="3" class="g">Số lô SX</td><td colspan="3">${esc(laWP?(g("plLo")||o.so):o.so)}</td><td colspan="2" class="g">Ngày ra lệnh</td><td colspan="2">${dmy(o.ngay)}</td></tr>
+      <tr><td colspan="3" class="g">${liq?"Số lượng (lít)":"Số lượng (kg)"}</td><td colspan="3">${liq?f1(lit):f2(tong)}</td>${laWP&&!liq?'<td colspan="2"></td><td colspan="2"></td>':`<td colspan="2" class="g">Tỷ trọng</td><td colspan="2">${liq?(+o.tyTrong).toFixed(3).replace(".",","):"—"}</td>`}</tr></table>
+     <table class="nlt">${COL_NL}
+      <tr><th rowspan="2">Stt</th><th rowspan="2">${laWP?"Mã nguyên liệu":"Mã NVL/SL"}</th><th rowspan="2">Tên nguyên liệu</th><th colspan="2">KL SX (kg)</th><th colspan="2">KL ĐK (kg)</th><th rowspan="2">KL CK<br>(kg)</th><th rowspan="2">%w/w</th><th rowspan="2">Hàm lượng<br>(${liq?"g/l":"g/kg"})</th></tr>
       <tr><th>LT</th><th>TT</th><th>PM</th><th>TT</th></tr>${nl}
-      <tr class="tg"><td colspan="3" class="g c">TỔNG CỘNG (KG)</td><td class="r g">${f2(tong)}</td><td class="g"></td><td class="g"></td><td class="g"></td><td class="g"></td><td class="r g">100,0</td><td class="g"></td></tr>
+      <tr class="tg"><td colspan="3" class="g${laWP?" c":""}">TỔNG CỘNG (KG)</td><td class="r g">${f2(tong)}</td><td class="g"></td><td class="g"></td><td class="g"></td><td class="g"></td><td class="r g">100,0</td><td class="g"></td></tr>
       ${liq?`<tr class="tl"><td colspan="3">TỔNG CỘNG (L)</td><td class="r">${f1(lit)}</td><td colspan="6" class="nb"></td></tr>`:""}</table>
      ${BA?`<table class="bga">${COL}
       <tr><th rowspan="4" class="dung"><span>BẢNG A</span></th><th colspan="5">${esc(BA.ten)}</th><th colspan="3">Thông số máy</th><td class="nb"></td></tr>
@@ -611,19 +612,24 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
     <div class="p2 pb${CP}">${HD}
      <p class="st"><b>III. Phần dành cho Bộ phận Sản xuất:</b> (Thực hiện phối trộn theo quy trình dưới đây)</p>
      <table class="sxt">${COL}
-      <tr><th>Stt</th><th colspan="4">Diễn giải thực hiện</th><th colspan="2">KL lý thuyết<br>(kg)</th><th colspan="2">KL<br>thực tế (kg)</th><th>Ghi chú</th></tr>
+      ${laWP?'<tr><th>Stt</th><th colspan="4">Diễn giải thực hiện</th><th colspan="2">KL lý thuyết<br>(kg)</th><th colspan="2">KL<br>thực tế (kg)</th><th>Ghi chú</th></tr>':`<tr><th style="padding:0;font-size:12pt">STT</th><th colspan="4">Diễn giải thực hiện</th><th colspan="2">Khối lượng<br>(${soMe>1?"kg / 1 mẻ":"kg"})</th><th colspan="2">Khối lượng<br>thực tế (kg)</th><th>Ghi chú</th></tr>`}
       <tr><td>1</td><td colspan="8">${esc(b1||"Kiểm tra thiết bị trước khi phối liệu")}</td><td></td></tr>
-      ${sx}
+      ${laWP?"":`<tr><td>2</td><td colspan="8">Tên nguyên liệu${soMe>1?` — <b>chia ${soMe} mẻ</b> (khối lượng dưới đây là của 1 mẻ)`:""}</td><td></td></tr>`}${sx}
       <tr><td>3</td><td colspan="8">Kiểm tra bán thành phẩm, vệ sinh thiết bị</td><td></td></tr>
       <tr><td class="c">3.1</td><td colspan="8">Lấy <b>mẫu mang lên phòng LAB kiểm tra</b> trước khi xả liệu</td><td></td></tr>
       <tr><td class="c">3.2</td><td colspan="8">Cân tịnh lại sản phẩm và dán <b>"Phiếu nhận dạng BTP"</b></td><td></td></tr>
-      <tr><td colspan="5" class="c"><b>Tổng cộng</b></td><td colspan="2" class="r"><b>${f2(Math.round(LN.reduce((a,x)=>a+tron(x.lt/soMe),0)*1000)/1000)}</b></td><td colspan="2"></td><td></td></tr></table>
-     <div class="kq2"><table style="width:51.9%"><colgroup><col style="width:69%"><col></colgroup>
+      <tr><td colspan="5" class="c"><b>Tổng cộng</b></td><td colspan="2" class="r"><b>${f2(tongMe)}</b></td><td colspan="2"></td><td></td></tr></table>
+     ${laWP?`<div class="kq2"><table style="width:51.9%"><colgroup><col style="width:69%"><col></colgroup>
        <tr><th colspan="2" class="g">KẾT QUẢ</th></tr>
        <tr><td>Ngày sản xuất</td><td class="c">${o.ngayHT?dmy(o.ngayHT):""}</td></tr>
        <tr><td>Khối lượng thu được (kg)</td><td class="r">${+o.slThucTe>0?f2(o.slThucTe):""}</td></tr>
-       <tr><td>Hao hụt (%)</td><td class="r">${+o.slThucTe>0&&tong?p2((tong-o.slThucTe)/tong*100):""}</td></tr>${liq?"<tr><td>Tỷ trọng thực tế</td><td></td></tr><tr><td>Thể tích thực (L)</td><td></td></tr>":""}</table></div>
-     <table class="sg2"><colgroup><col style="width:18.6%"><col style="width:24.5%"><col style="width:26%"><col></colgroup>
+       <tr><td>Hao hụt (%)</td><td class="r">${+o.slThucTe>0&&tong?p2((tong-o.slThucTe)/tong*100):""}</td></tr>${liq?"<tr><td>Tỷ trọng thực tế</td><td></td></tr><tr><td>Thể tích thực (L)</td><td></td></tr>":""}</table></div>`:`<div class="kq2"><table style="width:53%"><colgroup><col style="width:67%"><col></colgroup>
+       <tr><th colspan="2" class="g">KẾT QUẢ</th></tr>
+       <tr><td>Ngày hoàn thành</td><td>${o.ngayHT?dmy(o.ngayHT):""}</td></tr><tr><td>Ngoại quan</td><td></td></tr>
+       <tr><td>KL thu được (kg)</td><td>${+o.slThucTe>0?f2(o.slThucTe):""}</td></tr>${liq?"<tr><td>Tỷ trọng thực tế</td><td></td></tr><tr><td>Thể tích thực (L)</td><td></td></tr>":""}</table>
+      <table style="width:31%"><colgroup><col style="width:38%"><col></colgroup>
+       <tr><th colspan="2" class="g">Thông tin date</th></tr><tr><td>NSX:</td><td>${dmy(g("plNsx"))}</td></tr><tr><td>Số lô SX:</td><td>${esc(g("plLo"))}</td></tr></table></div>`}
+     <table class="sg2">${laWP?'<colgroup><col style="width:18.6%"><col style="width:24.5%"><col style="width:26%"><col></colgroup>':'<colgroup><col style="width:16.3%"><col style="width:36.8%"><col style="width:27%"><col></colgroup>'}
       <tr><td>Tổ phối liệu</td><td>Giám sát phối liệu</td><td>Thủ kho</td><td>Phòng R&amp;D</td></tr>
       <tr class="dl"><td>1/&nbsp;&nbsp;………………</td><td></td><td></td><td></td></tr>
       <tr class="dl"><td>2/&nbsp;&nbsp;………………</td><td style="text-align:center">…………………….</td><td style="text-align:center">……………………..</td><td style="text-align:center">………………………</td></tr></table></div>`;
