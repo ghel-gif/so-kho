@@ -46,7 +46,7 @@
       const l = S.odLines[+inp.dataset.i], row = inp.closest(".line"), it = l && itemBy(l.ma); if (!l || !row || !it) return;
       inp.placeholder = "ghi số " + it.donVi; inp.setAttribute("aria-label", "Số " + it.donVi + " đã dùng của " + it.ten);
       if (l.dm && !row.querySelector(".dmok")) {
-        const dm = typeof dmChia === "function" ? dmChia(S.odLines.map(y => y.dm ? y.dm * o.slDuKien : 0))[+inp.dataset.i] : r3(l.dm * o.slDuKien);
+        const dm = typeof dmChia === "function" ? dmChia(S.odLines.map(y => y.dm ? y.dm * o.slDuKien : 0), S.odLines.map(y => y.ma))[+inp.dataset.i] : r3(l.dm * o.slDuKien);
         const b = document.createElement("button"); b.type = "button"; b.className = "btn small dmok"; b.textContent = row.classList.contains("vtr") ? "Đúng định mức" : "Đúng " + kg(dm) + " " + it.donVi; b.title = "Dùng đúng định mức: điền " + kg(dm);
         b.onclick = () => { inp.value = String(dm); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true })); };
         inp.before(b); row.classList.add("co-dm");

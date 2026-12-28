@@ -514,7 +514,7 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
   else L=ct.map(l=>{const it=itemBy(l.ma),od=(S.odLines||[]).find(x=>x.ma===l.ma);return {ma:l.ma,it,lo:it.theoLo?(od&&od.lo)||"":"",lt:l.dm*(+o.slDuKien||0)*(it.heSo||1),tt:"",dk:S.bal[l.ma]?S.bal[l.ma].ton:null}});
   if(!L.length){toast("Sản phẩm chưa có công thức phối trộn — khai công thức rồi in lệnh.");return}
   /* 28/12/2026 (anh Ghel): định mức từ 1 kg trở lên làm tròn 1 số lẻ (dưới 1 kg giữ số lẻ nhỏ); tổng cộng = cộng các dòng đã làm tròn, như file Excel */
-  const chia=typeof dmChia==="function"?dmChia:(V=>V.map(v=>Math.round(v*10)/10));chia(L.map(x=>+x.lt||0)).forEach((v,i)=>{L[i].lt=v}); /* làm tròn 1 số lẻ, tổng giữ đúng — theo thứ tự công thức, giống màn hình lệnh */
+  const chia=typeof dmChia==="function"?dmChia:(V=>V.map(v=>Math.round(v*10)/10));chia(L.map(x=>+x.lt||0),L.map(x=>x.ma)).forEach((v,i)=>{L[i].lt=v}); /* làm tròn 1 số lẻ, tổng giữ đúng — theo thứ tự công thức, giống màn hình lệnh */
   const tong=Math.round(L.reduce((a,x)=>a+(+x.lt||0),0)*1000)/1000,lit=liq?tong/(+o.tyTrong):0;
   const lotTxt=x=>{if(!x.lo)return"";const l=(S.lots[x.ma]||[]).find(y=>y.lo===x.lo);return `${l&&l.nsx?"<br>NSX: "+dmy(l.nsx):""}<br>SL: ${esc(x.lo)}`};
   const K="bm02:"+o.maSP;let mem={};try{mem=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){}
@@ -563,7 +563,7 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
     const pct=p=>p>0&&p<0.01?p.toFixed(3).replace(".",","):p2(p),chinh=Math.max.apply(null,L.map(x=>+x.lt||0));
     /* số mẻ; Bảng A; hàm lượng hoạt chất = %w/w × độ tinh khiết ghi trong tên nguyên liệu (VD "95%") × 10 → g/kg; hàng lỏng × tỷ trọng → g/l */
     const soMe=Math.min(20,Math.max(1,Math.round(+g("plMe"))||1)),bv=docBA(),BA=w.querySelector("#plCoBA").checked?{ten:PL_BA.ten,tg:PL_BA.tg.map(n=>[n,bv[n]||""]),may:PL_BA.may.map(n=>[n,bv[n]||""])}:null;
-    const LN=thuTu("data-nap"),ME={};chia(L.map(x=>x.lt/soMe)).forEach((v,i)=>{ME[dkK(L[i])]=v});const tron=x=>ME[dkK(x)],tongMe=Math.round(L.reduce((a,x)=>a+ME[dkK(x)],0)*1000)/1000;L=thuTu("data-tt"); /* khối lượng 1 mẻ: cũng làm tròn 1 số lẻ, tổng 1 mẻ giữ đúng */
+    const LN=thuTu("data-nap"),ME={};chia(L.map(x=>x.lt/soMe),L.map(x=>x.ma)).forEach((v,i)=>{ME[dkK(L[i])]=v});const tron=x=>ME[dkK(x)],tongMe=Math.round(L.reduce((a,x)=>a+ME[dkK(x)],0)*1000)/1000;L=thuTu("data-tt"); /* khối lượng 1 mẻ: cũng làm tròn 1 số lẻ, tổng 1 mẻ giữ đúng */
     const hlOf=x=>{if(!tong||!x.it||x.it.nhom!=="Nguyên liệu")return"";const m=String(x.it.ten||"").match(/(\d+(?:[.,]\d+)?)\s*%/);if(!m)return"";const v=(+x.lt/tong*100)*(+m[1].replace(",","."))/100*10*(liq?+o.tyTrong:1);return isFinite(v)&&v>0?f1(v):""};
     const KN0={"Nguyên liệu":"Kho nguyên liệu tech"},khoTxt=x=>{if(!x.it)return"";if(x.it.chuHang&&x.it.chuHang!=="Asata")return `<br><span class="kh0">(Kho ${esc(x.it.chuHang)})</span>`;if(x.it.nhom!=="Nguyên liệu")return"";const kh=String(x.it.kho||KN0[x.it.nhom]||"").trim();return kh?`<br><span class="kh0">(${esc(kh)})</span>`:""};
     const hc=x=>x.it&&x.it.nhom==="Nguyên liệu",lot2=x=>x.it&&x.it.theoLo?`<br>Lot: ${esc(x.lo||"")}`:"";
