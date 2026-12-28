@@ -278,19 +278,44 @@ function webGMNhap(a, L) {
 const DMPL_SH = 'DinhMucPL', DMPL_HEAD = ['Số lệnh', 'Dữ liệu (JSON)', 'Người lưu', 'Thời điểm'];
 function webPLGet(a, so) {
   auth_(a); if (!sheet_(DMPL_SH)) return null;
-  const r = rows_(DMPL_SH).find(x => str_(x[0]) === String(so || '')); if (!r) return null;
-  let d = null; try { d = JSON.parse(str_(r[1]) || 'null'); } catch (e) { d = null; }
-  return d ? { d, nguoi: str_(r[2]), luc: khTs_(r[3]) } : null;
+  const R = rows_(DMPL_SH), js = r => { try { return JSON.parse(str_(r[1]) || 'null'); } catch (e) { return null; } };
+  const r = R.find(x => str_(x[0]) === String(so || '')), d = r ? js(r) : null;
+  /* mẫu của sản phẩm (dòng "MAU:<mã SP>", Quản lý lưu từ hộp in BM.02) — lệnh chưa lưu gì vẫn lấy được mẫu */
+  const od = orders_().find(x => x.so === String(so || '')), rm = od ? R.find(x => str_(x[0]) === 'MAU:' + od.maSP) : null, mau = rm ? js(rm) : null;
+  if (!d && !mau) return null;
+  return { d, nguoi: r ? str_(r[2]) : '', luc: r ? khTs_(r[3]) : '', mau };
+}
+/** Quản lý lưu thẳng mẫu in BM.02 của một sản phẩm (không đụng tới phần đã lưu của lệnh nào). */
+function webPLMauSave(a, maSP, d) {
+  const me = auth_(a, [ROLES.QL]); maSP = String(maSP || '').trim();
+  if (!items_().some(i => i.ma === maSP)) throw new Error('Không tìm thấy sản phẩm ' + maSP);
+  d = d || {}; const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200), ba = {};
+  Object.keys(d.ba || {}).slice(0, 20).forEach(k => { ba[t(k, 60)] = t(d.ba[k], 40); });
+  const dsMa = v => (Array.isArray(v) ? v : []).slice(0, 80).map(x => t(x, 60)).filter(String);
+  const o = { me: Math.min(20, Math.max(1, Math.round(+d.me) || 1)), ba, tt: dsMa(d.tt), nap: dsMa(d.nap), b1: t(d.b1, 300), buoc: t(d.buoc, 2000) };
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { const sh = shX_(DMPL_SH, DMPL_HEAD), km = 'MAU:' + maSP, R = rows_(DMPL_SH), j = R.findIndex(x => str_(x[0]) === km), rw = [km, JSON.stringify(o), me.ten, new Date()];
+    if (j >= 0) sh.getRange(j + 2, 1, 1, 4).setValues([rw]); else sh.appendRow(rw); } finally { lock.releaseLock(); }
+  log_(me, 'Định mức phối liệu BM.02', maSP, 'Lưu mẫu in của sản phẩm');
+  return { mau: o };
 }
 function webPLSave(a, so, d) {
   const me = auth_(a, [ROLES.QL, ROLES.KT, ROLES.TK, ROLES.NV, ROLES.KTK]); needCT_(me); needLenh_(me, String(so || '').trim());
   so = String(so || '').trim(); if (!orders_().some(x => x.so === so)) throw new Error('Không tìm thấy lệnh ' + so);
   d = d || {}; const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200), dk = {};
   Object.keys(d.dk || {}).slice(0, 80).forEach(k => { const v = d.dk[k]; dk[t(k, 120)] = (v === '' || v == null || !isFinite(+v)) ? '' : +v; });
-  const o = { kh: t(d.kh), hl: t(d.hl, 300), lo: t(d.lo, 60), nsx: isYmd_(d.nsx) ? d.nsx : '', b1: t(d.b1, 300), buoc: t(d.buoc, 2000), dk };
+  /* 28/12/2026: số mẻ, Bảng A (thời gian, thông số máy), thứ tự in (tt) và thứ tự nạp liệu (nap) — danh sách mã vật tư */
+  const ba = {}; if (d.coBA !== false) Object.keys(d.ba || {}).slice(0, 20).forEach(k => { ba[t(k, 60)] = t(d.ba[k], 40); });
+  const dsMa = v => (Array.isArray(v) ? v : []).slice(0, 80).map(x => t(x, 60)).filter(String);
+  const o = { kh: t(d.kh), hl: t(d.hl, 300), lo: t(d.lo, 60), nsx: isYmd_(d.nsx) ? d.nsx : '', b1: t(d.b1, 300), buoc: t(d.buoc, 2000), dk, me: Math.min(20, Math.max(1, Math.round(+d.me) || 1)), ba, tt: dsMa(d.tt), nap: dsMa(d.nap) };
+  const luuMau = !!d.luuMau; if (luuMau && me.vaiTro !== ROLES.QL) throw new Error('Chỉ Quản lý lưu được mẫu in của sản phẩm.');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { const sh = shX_(DMPL_SH, DMPL_HEAD), R = rows_(DMPL_SH), i = R.findIndex(x => str_(x[0]) === so), row = [so, JSON.stringify(o), me.ten, new Date()];
-    if (i >= 0) sh.getRange(i + 2, 1, 1, 4).setValues([row]); else sh.appendRow(row); } finally { lock.releaseLock(); }
+    if (i >= 0) sh.getRange(i + 2, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+    if (luuMau) { const sp = orders_().find(x => x.so === so).maSP, km = 'MAU:' + sp, R2 = rows_(DMPL_SH), j = R2.findIndex(x => str_(x[0]) === km),
+        rw = [km, JSON.stringify({ me: o.me, ba: o.ba, tt: o.tt, nap: o.nap, b1: o.b1, buoc: o.buoc }), me.ten, new Date()];
+      if (j >= 0) sh.getRange(j + 2, 1, 1, 4).setValues([rw]); else sh.appendRow(rw); log_(me, 'Định mức phối liệu BM.02', sp, 'Lưu mẫu in của sản phẩm (từ lệnh ' + so + ')'); }
+  } finally { lock.releaseLock(); }
   log_(me, 'Định mức phối liệu BM.02', so, 'Lưu phần ghi cho bản in');
   return { d: o, nguoi: me.ten, luc: new Date() };
 }
