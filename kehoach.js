@@ -722,7 +722,7 @@ window.vsWarn=function(miss,onGo){const w=document.createElement("div");w.classN
   document.body.appendChild(w);w.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{w.remove();if(b.dataset.x==="go")onGo();else if(b.dataset.x==="vs")vsDlg(miss[0].so)})};
 /* ---------- mở phiếu từ hồ sơ lô (#hl:số phiếu) + nút lập phiếu trên thẻ lô ---------- */
 document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest('a[href^="#hl:"]');if(!a)return;e.preventDefault();e.stopPropagation();const lc=document.getElementById("lotCard");if(lc)lc.remove();hlForm("","",decodeURIComponent(a.getAttribute("href").slice(4)))},true);
-window.hlLotHook=function(boxEl,ma,lo,r){if(!r||!r.btp||!S.me||!S.me.qc||!isAHK(lo))return;const has=(r.hs||[]).some(x=>x.loai==="Phiếu kiểm hoá lý");
+window.hlLotHook=function(boxEl,ma,lo,r){if(!r||!r.btp||!S.me||!S.me.qc)return; /* 29/12/2026 (anh Ghel): BTP nhập về (lô không phải AHK) cũng lập được BM.08 */const has=(r.hs||[]).some(x=>x.loai==="Phiếu kiểm hoá lý");
   const b=document.createElement("button");b.type="button";b.className="btn small";b.style.margin="6px 0";b.textContent=has?"Xem / sửa phiếu hoá lý (BM.08)":"Lập phiếu hoá lý (BM.08)";
   b.onclick=()=>{const lc=document.getElementById("lotCard");if(lc)lc.remove();hlForm(ma,lo)};boxEl.insertBefore(b,boxEl.firstChild.nextSibling||null)};
 window.hlForm=hlForm;window.bbDlg=bbDlg;window.vsDlg=vsDlg;window.BMK={PCSS,head,box,sign,pr,btn4,btnWire};
