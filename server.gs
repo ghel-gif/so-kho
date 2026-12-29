@@ -1623,15 +1623,16 @@ function saveXNB(a, p) {
     src.forEach((l, k) => {
       const it = items.find(i => i.ma === l.ma);
       if (!it) throw new Error('Không có mã vật tư ' + l.ma);
-      const tx = num_(l.tx), yc = l.yc === '' || l.yc == null ? tx : num_(l.yc);
-      if (!(tx > 0)) throw new Error('Nhập số lượng thực xuất của ' + it.ma + '.');
+      /* 29/12/2026 (anh Ghel): Thực xuất để trống = thủ kho ghi tay trên phiếu in; trừ kho tạm theo Yêu cầu, dòng đánh dấu cho (chờ ghi) */
+      const cho = l.tx === '' || l.tx == null, tx = cho ? num_(l.yc) : num_(l.tx), yc = l.yc === '' || l.yc == null ? tx : num_(l.yc);
+      if (!(tx > 0)) throw new Error(cho ? 'Nhập số lượng yêu cầu của ' + it.ma + '.' : 'Thực xuất của ' + it.ma + ' phải lớn hơn 0 (hoặc để trống để ghi sau).');
       if (yc < 0) throw new Error('Số lượng yêu cầu của ' + it.ma + ' không được âm.');
       const lot = lotInfo_(it, 'Xuất', { lo: l.lo }, L, p.ngay);
       if (it.theoLo) checkLotOut_(it, lot[0], L, p.ngay);
       const id = so + '-' + (k + 1), kgv = Math.round(tx * it.heSo * 1e4) / 1e4;
       outWarn_(G, it, lot[0], kgv, L, B, p.ngay);
       out.push([id, now, p.ngay, 'Xuất', it.ma, tx, it.donVi, kgv, so, xnbGhi_(p.lyDo, p.boPhan, p.ghiChu), me.ten, '', ''].concat(lot));
-      lines.push({ id, ma: it.ma, ten: it.ten, donVi: it.donVi, lo: lot[0], nsx: lot[1], hsd: lot[2], yc, tx, kg: kgv, theoLo: !!it.theoLo });
+      lines.push(Object.assign({ id, ma: it.ma, ten: it.ten, donVi: it.donVi, lo: lot[0], nsx: lot[1], hsd: lot[2], yc, tx, kg: kgv, theoLo: !!it.theoLo }, cho ? { cho: 1 } : {}));
     });
     outConfirm_(G, me, 'Phiếu xuất nội bộ ' + so);
     const ph = sheet_(SH.PH);
@@ -1683,23 +1684,23 @@ function adjustXNB(a, so, txs) {
     const items = items_(), ph = sheet_(SH.PH), ids = ph.getRange(2, 1, Math.max(ph.getLastRow() - 1, 1), 1).getValues().map(r => str_(r[0])), ch = [];
     const mvA = moves_(), LA = lots_(items, mvA, settings_()), BA = balances_(items, mvA), G = outGuard_(a);
     x.lines.forEach(l => {
-      if (!(l.id in (txs || {}))) return;
+      if (!(l.id in (txs || {})) || String(txs[l.id]).trim() === '') return;
       const it = items.find(i => i.ma === l.ma); if (!it) return;
       const add = Math.round(num_(txs[l.id]) * it.heSo * 1e4) / 1e4 - (+l.kg || 0);
       outWarn_(G, it, l.lo || '', add, LA, BA, x.ngay);
     });
     outConfirm_(G, me, 'Điều chỉnh ' + so);
     x.lines.forEach(l => {
-      if (!(l.id in (txs || {}))) return;
+      if (!(l.id in (txs || {})) || String(txs[l.id]).trim() === '') return;
       const tx = num_(txs[l.id]);
       if (!(tx > 0)) throw new Error('Thực xuất của ' + l.ma + ' phải lớn hơn 0. Muốn bỏ hẳn thì huỷ phiếu và lập lại.');
-      if (Math.abs(tx - l.tx) < 1e-9) return;
+      if (Math.abs(tx - l.tx) < 1e-9) { if (l.cho) { delete l.cho; ch.push(l.ma + ': ghi thực xuất ' + tx + ' ' + l.donVi); } return; }
       const it = items.find(i => i.ma === l.ma) || { heSo: 1 }, i = ids.indexOf(l.id);
       if (i < 0) throw new Error('Không tìm thấy dòng phiếu ' + l.id);
       const kgv = Math.round(tx * it.heSo * 1e4) / 1e4;
       ph.getRange(i + 2, 6).setValue(tx); ph.getRange(i + 2, 8).setValue(kgv);
-      ch.push(l.ma + ': ' + l.tx + ' → ' + tx + ' ' + l.donVi);
-      l.tx = tx; l.kg = kgv;
+      ch.push(l.ma + ': ' + (l.cho ? 'yêu cầu ' : '') + l.tx + ' → ' + tx + ' ' + l.donVi);
+      l.tx = tx; l.kg = kgv; delete l.cho;
     });
     if (!ch.length) throw new Error('Không có số nào thay đổi.');
     sheet_(SH.XNB).getRange(x.row, 11).setValue(JSON.stringify(x.lines));
