@@ -541,7 +541,7 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
    <label>Thao tác khi nạp liệu <small class="note">— mỗi dòng một bước, in sau danh sách nguyên liệu. Muốn chen bước vào giữa: ghi số thứ tự nạp và dấu hai chấm ở đầu dòng, VD <b>5: Khuấy đến khi tan hoàn toàn</b> = in ngay sau nguyên liệu nạp thứ 5</small><textarea data-opt id="plBuoc" rows="3" placeholder="VD: 5: Khuấy 25 – 35 Hz đến khi tan hoàn toàn">${esc(mem.buoc||"")}</textarea></label>
    <p class="note" style="margin:4px 0 0">Bấm <b>Lưu</b> để giữ toàn bộ phần ghi ở đây theo lệnh này; lệnh mới của cùng sản phẩm tự lấy lại hai ô bước thao tác lần trước (trên máy đang dùng).</p>
    ${S.me&&S.me.vaiTro==="Quản lý"?`<label style="display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0"><input type="checkbox" id="plMau" style="width:20px;height:20px;flex:none"><span>Lưu làm mẫu cho các lệnh sau của <b>${esc(sp.ten||o.maSP)}</b> <small class="note">(số mẻ, Bảng A, thứ tự in, thứ tự nạp, hai ô bước thao tác)${MAU?" — sản phẩm này đã có mẫu, tick để ghi đè":""}</small></span></label>`:""}
-   <div class="actions"><span class="note" id="plSv" style="flex:1;margin:0">${SD?"Đã lưu "+esc(sv.nguoi||"")+(sv.luc?" · "+esc(String(sv.luc)):""):MAU?"Lấy theo mẫu của sản phẩm — chưa lưu cho lệnh này":"Chưa lưu"}</span><button class="btn" type="button" data-x="close">Đóng</button>${can.phieu()?'<button class="btn" type="button" data-x="save">Lưu</button>':""}<button class="btn primary" type="button" data-x="in">${can.phieu()?"Lưu và in":"In"}</button></div></div>`;
+   <div class="actions"><span class="note" id="plSv" style="flex:1;margin:0">${SD?"Đã lưu "+esc(sv.nguoi||"")+(sv.luc?" · "+esc(String(sv.luc)):""):MAU?"Lấy theo mẫu của sản phẩm — chưa lưu cho lệnh này":"Chưa lưu"}</span><button class="btn" type="button" data-x="close">Đóng</button><button class="btn" type="button" data-x="xls">Xuất Excel</button>${can.phieu()?'<button class="btn" type="button" data-x="save">Lưu</button>':""}<button class="btn primary" type="button" data-x="in">${can.phieu()?"Lưu và in":"In"}</button></div></div>`;
   document.body.appendChild(w);w.querySelector('[data-x="close"]').onclick=()=>w.remove();
   w.querySelector("#plCoBA").onchange=e=>{w.querySelector("#plBA").hidden=!e.target.checked};
   /* đọc thứ tự in / thứ tự nạp (số nhỏ trước; trùng số thì giữ thứ tự đang có), Bảng A */
@@ -552,6 +552,64 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
     const cm=w.querySelector("#plMau");
     const r=await api("webPLSave",S.auth,o.so,{kh:g("plKH"),hl:g("plHL"),lo:g("plLo"),nsx:g("plNsx"),b1:g("plB1"),buoc:g("plBuoc"),dk,me:g("plMe"),ba:docBA(),coBA:w.querySelector("#plCoBA").checked,tt:thuTu("data-tt").map(x=>x.ma),nap:thuTu("data-nap").map(x=>x.ma),luuMau:!!(cm&&cm.checked)});w.querySelector("#plSv").textContent="Đã lưu "+(r.nguoi||"")+" · vừa xong";return r};
   if(w.querySelector('[data-x="save"]'))w.querySelector('[data-x="save"]').onclick=async e=>{e.target.disabled=true;try{await luu();toast("Đã lưu")}catch(err){handleErr(err)}finally{e.target.disabled=false}};
+  /* 30/12/2026 (anh Ghel): xuất BM.02 ra file Excel để lưu — bố cục 10 cột A–J như file mẫu của anh, có công thức (tổng, %, lít); không tự lưu gì lên phần mềm */
+  w.querySelector('[data-x="xls"]').onclick=async e=>{const bt=e.currentTarget;bt.disabled=true;try{rdDK();
+    const E=window.ExcelJS||await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https:/"+"/cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";sc.onload=()=>res(window.ExcelJS);sc.onerror=()=>rej(new Error("Không tải được thư viện xuất Excel. Kiểm tra mạng rồi thử lại."));document.head.appendChild(sc)});
+    const g=id=>w.querySelector("#"+id).value.trim(),b1=g("plB1")||"Kiểm tra thiết bị trước khi phối liệu",buoc=g("plBuoc").split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const soMe=Math.min(20,Math.max(1,Math.round(+g("plMe"))||1)),bv=docBA(),coA=w.querySelector("#plCoBA").checked;
+    const Lp=thuTu("data-tt"),LN=thuTu("data-nap"),ME={};chia(L.map(x=>x.lt/soMe),L.map(x=>x.ma)).forEach((v,i)=>{ME[dkK(L[i])]=v});
+    const hc=x=>x.it&&x.it.nhom==="Nguyên liệu",kho=x=>{if(!x.it)return"";if(x.it.chuHang&&x.it.chuHang!=="Asata")return "\n(Kho "+x.it.chuHang+")";if(!hc(x))return"";const k=String(x.it.kho||"Kho nguyên liệu tech").trim();return k?"\n("+k+")":""};
+    const hl=x=>{if(!tong||!hc(x))return null;const m=String(x.it.ten||"").match(/(\d+(?:[.,]\d+)?)\s*%/);if(!m)return null;const v=(+x.lt/tong*100)*(+m[1].replace(",","."))/100*10*(liq?+o.tyTrong:1);return isFinite(v)&&v>0?Math.round(v*10)/10:null};
+    const nf=v=>{const a=Math.abs(+v||0);return a&&a<0.05?"0.000":Math.abs(Math.round(a*10)-a*10)<1e-9?"0.0":"0.00"};
+    const wb=new E.Workbook(),ws=wb.addWorksheet("BM.02",{pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:0.2,right:0.2,top:0.4,bottom:0.4,header:0.2,footer:0.2}}});
+    ws.columns=(laWP?[3.9,15.6,18,7.7,9.2,9.2,8.8,11.4,11.1,9.9]:[4,14.3,19.7,9.4,9.4,9.4,9.4,9.4,10.3,9.3]).map(x=>({width:x}));
+    const F={name:"Times New Roman",size:13},TH={style:"thin"},BD={top:TH,left:TH,bottom:TH,right:TH},CL=n=>"ABCDEFGHIJ"[n-1];
+    /* put: ghi 1 ô (gộp từ cột c1 tới c2, từ dòng r tới r2), kẻ khung, chữ Times 13 */
+    const put=(r,c1,c2,v,q)=>{q=q||{};const r2=q.r2||r;if(c2>c1||r2>r)ws.mergeCells(r,c1,r2,c2);for(let i=r;i<=r2;i++)for(let c=c1;c<=c2;c++){const cl=ws.getCell(i,c);cl.font=Object.assign({},F,q.b?{bold:true}:{},q.i?{italic:true}:{},q.sz?{size:q.sz}:{});if(q.bd!==false)cl.border=BD;cl.alignment={vertical:"middle",horizontal:q.al||"left",wrapText:!q.nw};if(q.fmt)cl.numFmt=q.fmt}
+      if(v!==undefined&&v!==null&&v!=="")ws.getCell(r,c1).value=v;if(q.h)ws.getRow(r).height=q.h};
+    const dau=r=>{put(r,1,2,"",{r2:r+2});put(r,3,8,"ĐỊNH MỨC PHỐI LIỆU - PHIẾU HƯỚNG DẪN PHỐI LIỆU",{r2:r+2,b:1,al:"center"});["Mã số: BM.02-QC-QT.03","Phiên bản: 02","Ngày hiệu lực: 02/01/2026"].forEach((t,i)=>put(r+i,9,10,t,{sz:9,nw:1,h:18}))};
+    const tenIn=String(sp.ten||"").replace(/^BTP\s+/i,"");let r=1;dau(r);r=4;
+    put(r,1,10,"I.Thông tin chung",{b:1,bd:false,h:21});r++;
+    put(r,1,1,1,{al:"center"});put(r,2,3,"Khách hàng",{b:1,al:"center"});put(r,4,10,g("plKH"),{b:1,al:"center",h:21});r++;
+    put(r,1,1,2,{al:"center"});put(r,2,3,"Tên sản phẩm",{b:1,al:"center"});put(r,4,10,tenIn,{b:1,al:"center",sz:16,h:26});r++;
+    put(r,1,1,3,{al:"center"});put(r,2,3,laEC?"Hoạt chất - hàm lượng":"Hàm lượng đăng ký",{al:"center"});put(r,4,10,g("plHL"),{i:1,al:"center",h:21});r++;
+    const rYC=r;put(r,1,1,4,{al:"center"});put(r,2,3,"Yêu cầu SX",{al:"center"});put(r,4,5,"",{al:"center",fmt:"0.0"});put(r,6,10,liq?"Lít":"kg",{h:21});r++;
+    put(r,1,10,"II. Phần dành cho Bộ phận Kế toán kho: (Xuất vật tư, nguyên liệu)",{b:1,bd:false,h:21});r++;
+    put(r,1,3,"Số lô SX",{b:1,al:"center"});put(r,4,6,g("plLo")||o.so,{b:1,al:"center"});put(r,7,8,"Ngày ra lệnh",{b:1,al:"center"});put(r,9,10,dmy(o.ngay),{b:1,al:"center",h:21});r++;
+    const rSL=r;put(r,1,3,liq?"Số lượng (L)":"Số lượng (kg)",{b:1,al:"center"});put(r,4,6,"",{b:1,al:"center",fmt:"0.0"});put(r,7,8,liq?"Tỷ trọng":"",{b:1,al:"center"});put(r,9,10,liq?+o.tyTrong:"",{b:1,al:"center",fmt:"0.000",h:21});r+=2;
+    put(r,1,1,"Stt",{r2:r+1,b:1,al:"center"});put(r,2,2,laEC?"Mã NVL/ Số lô":laWP?"Mã nguyên liệu":"Mã NVL/SL",{r2:r+1,b:1,al:"center"});put(r,3,3,"Tên nguyên liệu",{r2:r+1,b:1,al:"center"});put(r,4,5,"KL SX (kg)",{b:1,al:"center"});put(r,6,7,"KL ĐK (kg)",{b:1,al:"center"});
+    put(r,8,8,"KL CK\n(kg)",{r2:r+1,b:1,al:"center"});put(r,9,9,laEC?"KLĐM\n(%)":"%w/w",{r2:r+1,b:1,al:"center"});put(r,10,10,"Hàm lượng\n("+(liq?"g/l":"g/kg")+")",{r2:r+1,b:1,al:"center"});ws.getRow(r).height=21;r++;
+    ["LT","TT","PM","TT"].forEach((t,i)=>put(r,4+i,4+i,t,{b:1,al:"center"}));ws.getRow(r).height=34;r++;
+    const r0=r,rT=r0+Lp.length,RW={};
+    Lp.forEach((x,i)=>{const B=hc(x),rr=r0+i;RW[dkK(x)]=rr;put(rr,1,1,i+1,{b:B,al:"center"});put(rr,2,2,x.ma+(x.it&&x.it.theoLo?"\nLot: "+(x.lo||""):""),{b:B});put(rr,3,3,x.it.ten+kho(x),{b:B});
+      put(rr,4,4,+x.lt||0,{b:B,al:"right",fmt:nf(x.lt)});put(rr,5,5,x.tt===""||x.tt==null?"":+x.tt,{al:"right",fmt:"0.0"});put(rr,6,6,x.dk===null?"":+x.dk,{al:"right",fmt:"0.0"});put(rr,7,7,"");put(rr,8,8,"");
+      put(rr,9,9,{formula:`D${rr}*100/$D$${rT}`,result:tong?x.lt/tong*100:0},{b:B,al:"right",fmt:"0.00"});put(rr,10,10,hl(x),{b:B,al:"right",fmt:"0.0",h:B?68:28.5})});
+    r=rT;put(r,1,3,"TỔNG CỘNG (KG)",{b:1,al:"center"});put(r,4,4,{formula:`SUM(D${r0}:D${rT-1})`,result:tong},{b:1,al:"right",fmt:nf(tong)});[5,6,7,8].forEach(c=>put(r,c,c,""));put(r,9,9,{formula:`SUM(I${r0}:I${rT-1})`,result:100},{b:1,al:"right",fmt:"0.0"});put(r,10,10,"",{h:25.5});r++;
+    if(liq){put(r,1,3,"TỔNG CỘNG (L)",{b:1,al:"center"});put(r,4,4,{formula:`D${rT}/I${rSL}`,result:lit},{b:1,al:"right",fmt:"0.0",h:25.5});r++}
+    const oTong=liq?{formula:`D${rT+1}`,result:lit}:{formula:`D${rT}`,result:tong};ws.getCell(rYC,4).value=oTong;ws.getCell(rSL,4).value=oTong;
+    if(coA){r++;put(r,1,1,"BẢNG A",{r2:r+3,b:1,al:"center",sz:10});ws.getCell(r,1).alignment={vertical:"middle",horizontal:"center",textRotation:90};put(r,2,6,PL_BA.ten,{b:1,al:"center"});put(r,7,9,"Thông số máy",{b:1,al:"center"});r++;
+      [0,1,2].forEach(k=>{put(r,2,2,PL_BA.tg[k]+":");put(r,3,3,bv[PL_BA.tg[k]]||"",{al:"center"});put(r,4,5,PL_BA.tg[k+3]+":");put(r,6,6,bv[PL_BA.tg[k+3]]||"",{al:"center"});put(r,7,8,PL_BA.may[k]+":");put(r,9,9,bv[PL_BA.may[k]]||"",{al:"center",h:21});r++})}
+    ws.getRow(r).addPageBreak();r++;dau(r);r+=3;
+    put(r,1,10,"III. Phần dành cho Bộ phận Sản xuất: (Thực hiện phối trộn theo quy trình dưới đây)",{b:1,bd:false,h:22.5});r++;
+    put(r,1,1,"STT",{b:1,al:"center",sz:10,nw:1});put(r,2,5,"Diễn giải thực hiện",{b:1,al:"center"});put(r,6,7,(laWP?"KL lý thuyết":"Khối lượng định mức")+"\n("+(soMe>1?"kg / 1 mẻ":"kg")+")",{b:1,al:"center"});put(r,8,9,"Khối lượng\nthực tế (kg)",{b:1,al:"center"});put(r,10,10,"Ghi chú",{b:1,al:"center",h:41});r++;
+    const dong=(so,t,q)=>{put(r,1,1,so,{al:"center"});put(r,2,9,t,q||{});put(r,10,10,"",{h:t.length>70?36:22});r++};
+    dong(1,b1);if(!laWP)dong(2,(laEC?"Cho thứ tự nguyên liệu vào bồn như sau:":"Tên nguyên liệu")+(soMe>1?` — chia ${soMe} mẻ (khối lượng dưới đây là của 1 mẻ)`:""));
+    const BU=buoc.map(t=>{const m=/^(\d{1,2})\s*:\s*(.+)$/.exec(t);return m?{sau:+m[1]>=1&&+m[1]<LN.length?+m[1]:999,t:m[2]}:{sau:999,t}}),SEQ=[];
+    LN.forEach((x,i)=>{SEQ.push({x});BU.filter(b=>b.sau===i+1).forEach(b=>SEQ.push({t:b.t}))});BU.filter(b=>b.sau===999).forEach(b=>SEQ.push({t:b.t}));
+    const rS=r;SEQ.forEach((q,i)=>{if(!q.x)return dong("2."+(i+1),q.t,laWP?{i:1,al:"center"}:{});const x=q.x,B=hc(x),v=ME[dkK(x)];
+      put(r,1,1,"2."+(i+1),{b:B,al:"center"});put(r,2,5,x.it.ten+kho(x),{b:B});put(r,6,7,soMe>1?v:{formula:`D${RW[dkK(x)]}`,result:v},{b:B,al:"right",fmt:nf(v)});put(r,8,9,"");put(r,10,10,"",{h:B&&kho(x)?34:25});r++});
+    dong(3,"Kiểm tra bán thành phẩm, "+(laEC?"đóng gói, ":"")+"vệ sinh thiết bị");dong("3.1","Lấy mẫu mang lên phòng LAB kiểm tra trước khi xả liệu");dong("3.2",'Cân tịnh lại sản phẩm và dán "Phiếu nhận dạng BTP"');
+    put(r,1,5,"Tổng cộng",{b:1,al:"center"});put(r,6,7,{formula:`SUM(F${rS}:G${r-4})`,result:L.reduce((a,x)=>a+ME[dkK(x)],0)},{b:1,al:"right",fmt:"0.0"});put(r,8,9,"");put(r,10,10,"",{h:22});r+=2;
+    const hao=+o.slThucTe>0&&tong?Math.round((tong-o.slThucTe)/tong*10000)/100:"",thu=+o.slThucTe>0?+o.slThucTe:"",ngHT=o.ngayHT?dmy(o.ngayHT):"";
+    const KQ=laEC?[["Ngày hoàn thành",ngHT],["Khối lượng thu được (kg)",thu],["Tỷ trọng thực tế",""],["Thể tích thu được (L)",""],["Hao hụt (%)",hao]]:laWP?[["Ngày sản xuất",ngHT],["Khối lượng thu được (kg)",thu],["Hao hụt (%)",hao]].concat(liq?[["Tỷ trọng thực tế",""],["Thể tích thực (L)",""]]:[]):[["Ngày hoàn thành",ngHT],["Ngoại quan",""],["KL thu được (kg)",thu]].concat(liq?[["Tỷ trọng thực tế",""],["Thể tích thực (L)",""]]:[]);
+    const rK=r;put(r,1,5,"KẾT QUẢ",{b:1,h:21});put(r,6,7,"");r++;KQ.forEach(k=>{put(r,1,5,k[0]);put(r,6,7,k[1],{al:"center",h:21});r++});
+    if(!MOI){put(rK,8,10,"Thông tin date",{b:1,al:"center"});put(rK+1,8,8,"NSX:");put(rK+1,9,10,dmy(g("plNsx")),{al:"center"});put(rK+2,8,8,"Số lô SX:");put(rK+2,9,10,g("plLo"),{al:"center"})}
+    r++;put(r,1,2,"Tổ phối liệu",{bd:false,al:"center"});put(r,3,5,"Giám sát phối liệu",{bd:false,al:"center"});put(r,6,8,"Thủ kho",{bd:false,al:"center"});put(r,9,10,"Phòng R&D",{bd:false,al:"center",h:21});r++;
+    put(r,1,2,"1/  ………………",{bd:false,h:30});r+=2;put(r,1,2,"2/  ………………",{bd:false});put(r,3,5,"…………………….",{bd:false,al:"center"});put(r,6,8,"……………………..",{bd:false,al:"center"});put(r,9,10,"…………………",{bd:false,al:"center",h:30});
+    ws.pageSetup.printArea="A1:J"+r;
+    const buf=await wb.xlsx.writeBuffer(),ten=(o.so+"-"+tenIn.replace(/[\\/:*?"<>|]+/g,"").trim().replace(/\s+/g,"_")+"-LSX.xlsx");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));a.download=ten;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("Đã xuất "+ten)}
+    catch(err){handleErr(err)}finally{bt.disabled=false}};
   w.querySelector('[data-x="in"]').onclick=async()=>{if(can.phieu()){try{await luu()}catch(err){return handleErr(err)}}
     w.querySelectorAll("[data-dk]").forEach(x=>{const v=x.value.trim().replace(/\s/g,""),n=v===""?null:+(/,/.test(v)?v.replace(/\./g,"").replace(",","."):v);L[+x.dataset.dk].dk=n===null||!isFinite(n)?null:n});
     const g=id=>w.querySelector("#"+id).value.trim(),b1=g("plB1"),buoc=g("plBuoc").split(/\n+/).map(x=>x.trim()).filter(Boolean);
