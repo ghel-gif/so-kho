@@ -567,7 +567,10 @@ window.pl02Dlg=async function(o){const sp=itemBy(o.maSP)||{ten:o.tenSP||o.maSP},
     /* put: ghi 1 ô (gộp từ cột c1 tới c2, từ dòng r tới r2), kẻ khung, chữ Times 13 */
     const put=(r,c1,c2,v,q)=>{q=q||{};const r2=q.r2||r;if(c2>c1||r2>r)ws.mergeCells(r,c1,r2,c2);for(let i=r;i<=r2;i++)for(let c=c1;c<=c2;c++){const cl=ws.getCell(i,c);cl.font=Object.assign({},F,q.b?{bold:true}:{},q.i?{italic:true}:{},q.sz?{size:q.sz}:{});if(q.bd!==false)cl.border=BD;cl.alignment={vertical:"middle",horizontal:q.al||"left",wrapText:!q.nw};if(q.fmt)cl.numFmt=q.fmt}
       if(v!==undefined&&v!==null&&v!=="")ws.getCell(r,c1).value=v;if(q.h)ws.getRow(r).height=q.h};
-    const dau=r=>{put(r,1,2,"",{r2:r+2});put(r,3,8,"ĐỊNH MỨC PHỐI LIỆU - PHIẾU HƯỚNG DẪN PHỐI LIỆU",{r2:r+2,b:1,al:"center"});["Mã số: BM.02-QC-QT.03","Phiên bản: 02","Ngày hiệu lực: 02/01/2026"].forEach((t,i)=>put(r+i,9,10,t,{sz:9,nw:1,h:18}))};
+    /* logo công ty ở ô góc trái trên (A–B, 3 dòng), giữ đúng tỷ lệ ảnh */
+    let lg=null;try{const im=document.querySelector(".brand img");if(im&&im.naturalWidth){const cv=document.createElement("canvas");cv.width=im.naturalWidth;cv.height=im.naturalHeight;cv.getContext("2d").drawImage(im,0,0);lg={id:wb.addImage({base64:cv.toDataURL("image/png"),extension:"png"}),k:im.naturalWidth/im.naturalHeight}}}catch(e){lg=null}
+    const oW=((laWP?3.9+15.6:4+14.3)*7+10),oH=54*96/72;
+    const dau=r=>{put(r,1,2,"",{r2:r+2});if(lg){let h=oH-10,wd=h*lg.k;if(wd>oW-10){wd=oW-10;h=wd/lg.k}ws.addImage(lg.id,{tl:{col:0,row:r-1},ext:{width:wd,height:h},editAs:"oneCell"});const im=ws.getImages().slice(-1)[0];if(im&&im.range&&im.range.tl){im.range.tl.nativeColOff=Math.round((oW-wd)/2*9525);im.range.tl.nativeRowOff=Math.round((oH-h)/2*9525)}}put(r,3,8,"ĐỊNH MỨC PHỐI LIỆU - PHIẾU HƯỚNG DẪN PHỐI LIỆU",{r2:r+2,b:1,al:"center"});["Mã số: BM.02-QC-QT.03","Phiên bản: 02","Ngày hiệu lực: 02/01/2026"].forEach((t,i)=>put(r+i,9,10,t,{sz:9,nw:1,h:18}))};
     const tenIn=String(sp.ten||"").replace(/^BTP\s+/i,"");let r=1;dau(r);r=4;
     put(r,1,10,"I.Thông tin chung",{b:1,bd:false,h:21});r++;
     put(r,1,1,1,{al:"center"});put(r,2,3,"Khách hàng",{b:1,al:"center"});put(r,4,10,g("plKH"),{b:1,al:"center",h:21});r++;
